@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 3</p>
+<p id="ver">Versio 4</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -489,8 +489,8 @@ let src=null,cal=false,pts=null,stream=null,spot=null,err='',size=[3,4];
 const{homography,REF}=Eye;
 function scoreAt(mm){
   const r=Math.hypot(mm[0],mm[1]),a=(Math.atan2(mm[0],-mm[1])*180/Math.PI+369)%360;
-  if(r<=6.35)return{n:25,m:2};if(r<=15.9)return{n:25,m:1};if(r>170)return{n:0,m:1};
-  return{n:SEC[Math.floor(a/18)],m:r>=162?2:r>=99&&r<=107?3:1};
+  if(r<=6.35)return{n:25,m:2};if(r<=15.9)return{n:25,m:1};const R=S.rings||Eye.RINGS;if(r>R[3])return{n:0,m:1};
+  return{n:SEC[Math.floor(a/18)],m:r>=R[2]?2:r>=R[0]&&r<=R[1]?3:1};
 }
 const VH=()=>1000*size[1]/size[0],toV=p=>[p[0]*1000,p[1]*VH()];
 function drawGrid(){
@@ -498,7 +498,7 @@ function drawGrid(){
   if(!p||!src){g.innerHTML='';return}
   const H=homography(REF,p.map(toV)),q=(r,a)=>H(pol(r,a)).map(v=>v.toFixed(1)).join(' ');
   const ring=r=>'M'+Array.from({length:72},(_,i)=>q(r,i*5)).join('L')+'Z';
-  const d=[6.35,15.9,99,107,162,170].map(ring).join('')+SEC.map((_,i)=>`M${q(15.9,i*18-9)}L${q(170,i*18-9)}`).join('');
+  const d=[6.35,15.9,...(!cal&&S.rings||Eye.RINGS)].map(ring).join('')+SEC.map((_,i)=>`M${q(15.9,i*18-9)}L${q(170,i*18-9)}`).join('');
   g.innerHTML=(d.includes('NaN')||d.includes('Inf')?'':`<path d="${d}" fill="none" stroke="#00e5ff" stroke-width="2.5"/>`)
     +(cal?p.map((c,i)=>{const[x,y]=toV(c);return`<circle cx="${x}" cy="${y}" r="30" fill="#00e5ff33" stroke="#fff" stroke-width="5"/><circle cx="${x}" cy="${y}" r="4" fill="#fff"/><text x="${x+(i===3?-44:i===1?44:0)}" y="${y+(i===0?-46:i===2?76:12)}" text-anchor="${i===3?'end':i===1?'start':'middle'}" font-size="42" font-weight="700" fill="#fff" stroke="#000" stroke-width="9" paint-order="stroke">${PAIR[i]}</text>`}).join(''):'')
     +(spot&&!cal?`<circle cx="${spot[0]}" cy="${spot[1]}" r="13" fill="var(--red)" stroke="#fff" stroke-width="5"/>`:'');
@@ -530,7 +530,7 @@ async function startCam(){
     stream=st;const v=$('vid'),tr=st.getVideoTracks()[0];v.srcObject=st;src='video';spot=null;
     tr.onended=()=>{stopCam();err='Kamera sammui. Käynnistä se uudelleen.';draw()};
     const z=tr.getCapabilities?.().zoom,el=$('zoom');el.dataset.on=z&&z.max>z.min?'1':'';
-    if(z){el.min=z.min;el.max=Math.min(z.max,5);el.step=.1;el.value=S.zoom||tr.getSettings().zoom||1;zoom()}
+    if(z){el.min=z.min;el.max=Math.min(z.max,5);el.step=.1;el.value=S.zoom||2;zoom()}
     $('eye').srcObject=st;await Promise.all([v.play(),$('eye').play()]).catch(()=>{});
     keepAwake();
     for(let i=0;i<40&&!v.videoWidth;i++)await wait(100);
@@ -552,7 +552,7 @@ function align(){
   const v=$('vid'),c=$('still'),img=src==='video'?v.videoWidth&&grab(v,v.videoWidth,v.videoHeight):src&&grab(c,c.width,c.height);
   if(!img)return;
   const b=Eye.findBoard(Eye.half(img,960));watch=null;spot=null;
-  if(b){S.cal=b.pts;err=''}else{S.cal=null;if(src!=='video')err='Taulua ei löytynyt. Rajaa niin, että koko taulu näkyy ja 20 on ylhäällä, ja paina Etsi taulu uudelleen. Voit myös kohdistaa käsin.'}
+  if(b){S.cal=b.pts;S.rings=b.rings;err=''}else{S.cal=null;if(src!=='video')err='Taulua ei löytynyt. Rajaa niin, että koko taulu näkyy ja 20 on ylhäällä, ja paina Etsi taulu uudelleen. Voit myös kohdistaa käsin.'}
 }
 async function keepAwake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){keepAwake();$('eye').play().catch(()=>{})}});
@@ -568,7 +568,7 @@ async function loop(){
       try{
         if(!v.videoWidth||now-seenAt>1500)oops='Kameran kuva on pysähtynyt. Sammuta kamera ja käynnistä se uudelleen.';
         else if(!S.cal){// yritetään, kunnes taulu löytyy
-          oops='';if(now-tried>1200){const im=grab(v,v.videoWidth,v.videoHeight),b=Eye.findBoard(Eye.half(im,960));tried=Date.now();if(b){S.cal=b.pts;err='';watch=null;if(S.view==='cam'){setSize(im.width,im.height);draw()}}}
+          oops='';if(now-tried>1200){const im=grab(v,v.videoWidth,v.videoHeight),b=Eye.findBoard(Eye.half(im,960));tried=Date.now();if(b){S.cal=b.pts;S.rings=b.rings;err='';watch=null;if(S.view==='cam'){setSize(im.width,im.height);draw()}}}
         }else{
           oops='';watch=watch||new Eye.Watcher(S.cal);
           const e=watch.feed(grab(v,v.videoWidth,v.videoHeight));
@@ -597,11 +597,13 @@ function seen(e){
   if(waitClear)return;
   if(S.view==='play'&&replay(S.game).win===null){
     if(!e.ok){eyeMsg='Tikka osui, mutta kärki ei näy. Valitse kohta käsin.';if(S.snd)try{audio();tone(300,0,.2,'sine',.25,200)}catch(x){}return}
-    eyeMsg=e.hidden?`${label(d)} on arvio, sillä kärki jäi toisen tikan taakse. Tarkista.`:'';
+    // Kärki ei erottunut taulusta: varoitetaan vain, jos muutama milli muuttaisi pisteitä.
+    const near=e.guess&&[-3,3].some(k=>label(scoreAt([e.tip[0]+k*e.dir[0],e.tip[1]+k*e.dir[1]]))!==label(d));
+    eyeMsg=e.hidden?`${label(d)} on arvio, sillä kärki jäi toisen tikan taakse. Tarkista.`:near?`${label(d)} on arvio, sillä kärki erottui huonosti. Tarkista.`:'';
     addThrow(d);
   }
   if(S.view==='bull'&&dist.length<S.sel.length){
-    dist.push(e.ok&&!e.hidden?Math.round(Math.hypot(...e.tip)):null);
+    dist.push(e.ok&&!e.hidden&&!e.guess?Math.round(Math.hypot(...e.tip)):null);
     if(S.snd)try{audio();thud()}catch(x){}
     if(dist.length===S.sel.length){
       const m=Math.min(...dist.map(x=>x??1e9)),i=dist.indexOf(m);
@@ -663,7 +665,8 @@ $('auto').onclick=()=>{align();draw()};
 $('eyes').onclick=()=>{eyeMsg='';if(watch&&(watch.hand||watch.lost||waitClear)){watch=null;S.cal=null;tried=0;waitClear=false}drawEyes()};
 $('tocam').onclick=()=>{err='';spot=null;if(stream)src='video';S.view='cam';draw();scrollTo(0,0)};
 $('camq').onclick=()=>{cal=false;if(src==='photo')src=null;S.view='home';draw();scrollTo(0,0)};
-$('con').onclick=startCam;$('coff').onclick=()=>{stopCam();draw()};$('zoom').oninput=zoom;
+$('con').onclick=startCam;$('coff').onclick=()=>{stopCam();draw()};$('zoom').oninput=()=>{zoom();S.cal=watch=spot=null;tried=Date.now();drawGrid()};// zoomi muuttaa kuvaa: taulu haetaan uudelleen
+
 $('vid').onresize=$('vid').onloadedmetadata=()=>{const v=$('vid');if(v.videoWidth&&!cal){setSize(v.videoWidth,v.videoHeight);drawGrid()}};
 $('cals').onclick=()=>{
   if(src==='video'){const v=$('vid');if(!v.videoWidth)return;snap(v,v.videoWidth,v.videoHeight)}
@@ -671,7 +674,7 @@ $('cals').onclick=()=>{
   pts=S.cal?S.cal.map(p=>[...p]):ANG.map(a=>{const[x,y]=pol(R,a);return[.5+x,.5+y*k]});
   err='';spot=null;cal=true;draw();
 };
-$('calok').onclick=()=>{S.cal=pts;cal=false;watch=null;draw()};
+$('calok').onclick=()=>{S.cal=pts;S.rings=null;cal=false;watch=null;draw()};
 $('photo').onchange=e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{stopCam();snap(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(u);src='photo';spot=null;err='';align();draw()};

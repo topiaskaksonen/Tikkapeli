@@ -36,6 +36,77 @@ const Eye = (() => {
     }
     return on / n - .7 * off / k;
   }
+  // Lähtöarvaus väripisteiden jakaumasta: keskipiste ja hajonta kertovat taulun paikan, koon ja vinouden.
+  const SPREAD = (() => { const q = [[162, 170], [99, 107], [0, 15.9]]; let n = 0, s = 0; for (const [a, b] of q) { n += b * b - a * a; s += (b ** 4 - a ** 4) / 2 } return s / n / 2 })();// hajonta akselia kohti, mm²
+  function guess(m) {
+    const px = []; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const q = Math.abs(m.d[y * m.w + x]); if (q > .4) px.push([x + .5, y + .5, q]) }
+    if (px.length < 60) return null;
+    let g = null;
+    for (let it = 0; it < 25; it++) {// taulun ulkopuoliset väripisteet karsiutuvat kierros kierrokselta
+      let n = 0, mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
+      for (const [x, y, w] of px) {
+        if (g) { const a = x - g.x, b = y - g.y; if ((a * a * g.yy - 2 * a * b * g.xy + b * b * g.xx) / g.det > 178 * 178 / SPREAD) continue }
+        n += w; mx += w * x; my += w * y; xx += w * x * x; xy += w * x * y; yy += w * y * y;
+      }
+      if (n < 30) return null;
+      mx /= n; my /= n; const q = { x: mx, y: my, xx: xx / n - mx * mx, xy: xy / n - mx * my, yy: yy / n - my * my }; q.det = q.xx * q.yy - q.xy * q.xy;
+      if (!(q.det > 1)) return null;
+      const done = g && Math.hypot(q.x - g.x, q.y - g.y) < .02; g = q; if (done) break;
+    }
+    const k = Math.sqrt(g.det), t = Math.sqrt(g.xx + g.yy + 2 * k), A = (g.xx + k) / t, B = g.xy / t, D = (g.yy + k) / t, f = 1 / Math.sqrt(SPREAD);// hajonnan neliöjuuri
+    let b = null;
+    for (let r = -20; r <= 20; r++) { const c = ANG.map(a => { const [x, y] = pol(170 * f, a + r); return [g.x + A * x + B * y, g.y + B * x + D * y] }), s = fit(m, c); if (!b || s > b.s) b = { s, c } }
+    return b;
+  }
+  // Lopullinen tarkkuus: renkaiden reunat ja punaisen ja vihreän rajat mitataan kuvasta ja muunnos sovitetaan niihin.
+  function refine(m, c) {
+    for (let it = 0; it < 8; it++) {
+      const H = homography(REF, c), at = (r, a) => {
+        const p = H(pol(r, a)), X = p[0] - .5, Y = p[1] - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 0 || v < 0 || u >= m.w - 1 || v >= m.h - 1) return 0;
+        const f = X - u, g = Y - v, i = v * m.w + u; return (1 - g) * ((1 - f) * m.d[i] + f * m.d[i + 1]) + g * ((1 - f) * m.d[i + m.w] + f * m.d[i + m.w + 1]);
+      };
+      const obs = [], lim = it < 3 ? 7 : 3;// [paikka, suunta, poikkeama mm]
+      // Väriltään tasaisen alueen reunat: puolikorkeus keskeltä ulospäin.
+      const edge = (f, dir) => { const top = Math.max(f(0), f(dir), f(-dir)); if (top < .4) return null; let q = f(0); for (let t = .5; t <= 11; t += .5) { const z = f(dir * t); if (z < top / 2 && q >= top / 2) return t - .5 * (top / 2 - z) / (q - z); q = z } return null };
+      for (let k = 0; k < 20; k++) {
+        const s = k % 2 ? -1 : 1;
+        for (const d of [-5, 0, 5]) for (const [r, e] of [[166, 4], [103, 4]]) {
+          const a = k * 18 + d, o = edge(t => s * at(r + t, a), 1), i = edge(t => s * at(r + t, a), -1);
+          if (o !== null && i !== null && Math.abs(o + i - 2 * e) < 5) obs.push([pol(r, a), pol(1, a), (o - i) / 2]);// renkaan keskiviiva
+        }
+        for (const r of [164, 166, 168, 101, 103, 105]) {// väri vaihtuu langan kohdalla
+          const a = k * 18 + 9, f = t => s * at(r, a + t / r * 180 / Math.PI); let q = f(-8), hit = null;
+          for (let t = -7.5; t <= 8; t += .5) { const z = f(t); if (q > 0 && z <= 0) { const x = t - .5 * -z / (q - z); if (hit === null || Math.abs(x) < Math.abs(hit)) hit = x } q = z }
+          if (hit !== null && f(hit - 4) > .3 && f(hit + 4) < -.3) obs.push([pol(r, a), pol(1, a + 90), hit]);
+        }
+      }
+      const ok = obs.filter(o => Math.abs(o[2]) < lim); if (ok.length < 60) return null;
+      const M = Array.from({ length: 8 }, () => new Float64Array(9));
+      for (const [p, n, e] of ok) { const J = MODES([p[0] / 170, p[1] / 170]).map(q => q[0] * n[0] + q[1] * n[1]); for (let a = 0; a < 8; a++) { for (let b = 0; b < 8; b++) M[a][b] += J[a] * J[b]; M[a][8] += J[a] * e } }
+      for (let a = 0; a < 8; a++) M[a][a] += 1e-3;
+      for (let c = 0; c < 8; c++) for (let i = 0; i < 8; i++) if (i !== c) { const f = M[i][c] / M[c][c]; for (let j = c; j < 9; j++) M[i][j] -= f * M[c][j] }
+      const d = M.map((r, i) => r[8] / r[i]);
+      c = REF.map(p => { let [x, y] = p; MODES([x / 170, y / 170]).forEach((q, i) => { x += d[i] * q[0]; y += d[i] * q[1] }); return H([x, y]) });
+      if (Math.max(...d.map(Math.abs)) < .01) break;
+    }
+    return c;
+  }
+  // Tupla- ja triplarenkaan todelliset reunat [tripla sisä, ulko, tupla sisä, ulko], mm. Leveys vaihtelee tauluittain.
+  const RINGS = [99, 107, 162, 170];
+  function ringsOf({ data: D, width: w, height: h }, c) {
+    const H = homography(REF, c), out = [[], [], [], []], at = (r, a, s) => {
+      const p = H(pol(r, a)), X = p[0] - .5, Y = p[1] - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) return 0;
+      const f = X - u, g = Y - v, C = i => s > 0 ? D[i] - Math.max(D[i + 1], D[i + 2]) : D[i + 1] - Math.max(D[i], D[i + 2]), i = 4 * (v * w + u);
+      return (1 - g) * ((1 - f) * C(i) + f * C(i + 4)) + g * ((1 - f) * C(i + 4 * w) + f * C(i + 4 * w + 4));
+    };
+    for (let k = 0; k < 20; k++) for (const d of [-5, -2, 2, 5]) [103, 166].forEach((r, j) => {
+      const s = k % 2 ? -1 : 1, a = k * 18 + d, top = [-2, -1, 0, 1, 2].map(t => at(r + t, a, s)).sort((x, y) => x - y)[2]; if (top < 25) return;
+      for (const e of [-1, 1]) { let q = at(r + e, a, s); for (let t = 1.5; t < 10; t += .5) { const z = at(r + e * t, a, s); if (z < top / 2 && q >= top / 2) { out[2 * j + (e > 0)].push(r + e * (t - .5 * (top / 2 - z) / (q - z))); break } q = z } }
+    });
+    if (out.some(o => o.length < 30)) return RINGS;
+    const R = out.map(o => o.sort((x, y) => x - y)[o.length >> 1]);
+    return R.every((v, i) => Math.abs(v - RINGS[i]) < 4) && R[1] - R[0] > 6.5 && R[3] - R[2] > 6.5 ? R.map(v => Math.round(v * 10) / 10) : RINGS;
+  }
   // Palauttaa neljä kohdistuspistettä suhteellisina (0–1) koordinaatteina tai null. Olettaa, että 20 on ylhäällä.
   function findBoard(img) {
     if (!img) return null;
@@ -45,11 +116,6 @@ const Eye = (() => {
       d[j] = Math.max(-1, Math.min(1, q / 60));
     }
     const pyr = [{ w: W, h: h0, d }]; while (Math.min(pyr[0].w, pyr[0].h) > 200) pyr.unshift(shrink(pyr[0]));
-    const m = pyr[0], S = Math.min(m.w, m.h), top = [];
-    for (let R = S * .2; R < S * .56; R *= 1.07) for (let y = R * .8; y < m.h - R * .8; y += 3) for (let x = R * .8; x < m.w - R * .8; x += 3) for (const t of [-12, -6, 0, 6, 12]) {
-      const c = ANG.map(a => { const p = pol(R, a + t); return [p[0] + x, p[1] + y] }), s = fit(m, c, 7);
-      if (top.length < 12 || s > top[11].s) { top.push({ s, c }); top.sort((a, b) => b.s - a.s); top.length = Math.min(top.length, 12) }
-    }
     // Siirto, koko, venytys, kierto ja perspektiivi: kahdeksan tapaa liikuttaa kulmia.
     const u = REF.map(p => [p[0] / 170, p[1] / 170]);
     const modes = [u.map(() => [1, 0]), u.map(() => [0, 1]), u, u.map(p => [p[0], -p[1]]), u.map(p => [p[1], p[0]]), u.map(p => [-p[1], p[0]]), u.map(p => [p[0] * p[0], p[0] * p[1]]), u.map(p => [p[0] * p[1], p[1] * p[1]])];
@@ -61,12 +127,28 @@ const Eye = (() => {
       }
       return b;
     };
+    const finish = b => {
+      if (b.s < .4) return null;
+      const { w, h } = pyr.at(-1), sure = b.s; b = climb(pyr.at(-1), b, 2, .1, FINE);
+      if (b.s < .4) return null;
+      const c = refine(pyr.at(-1), b.c) || b.c;
+      return { pts: c.map(p => [p[0] / w, p[1] / h]), score: sure, rings: ringsOf(img, c) };
+    };
+    for (const l of pyr.slice(-2).reverse()) {
+      let g = guess(l); if (!g) continue;
+      g = climb(l, g, 4, .25); if (l !== pyr.at(-1)) g = climb(pyr.at(-1), { c: g.c.map(p => [p[0] * 2, p[1] * 2]) }, 2, .25);
+      if (g.s > .75) return finish(g);
+    }
+    // Varalla hitaampi haku koko kuvasta.
+    const m = pyr[0], S = Math.min(m.w, m.h), top = [];
+    for (let R = S * .2; R < S * .56; R *= 1.07) for (let y = R * .8; y < m.h - R * .8; y += 3) for (let x = R * .8; x < m.w - R * .8; x += 3) for (const t of [-12, -6, 0, 6, 12]) {
+      const c = ANG.map(a => { const p = pol(R, a + t); return [p[0] + x, p[1] + y] }), s = fit(m, c, 7);
+      if (top.length < 12 || s > top[11].s) { top.push({ s, c }); top.sort((a, b) => b.s - a.s); top.length = Math.min(top.length, 12) }
+    }
     let b = null;
     for (const t of top) { const r = climb(m, t, 6, .5); if (!b || r.s > b.s) b = r }
     for (const l of pyr.slice(1)) b = climb(l, { c: b.c.map(p => [p[0] * 2, p[1] * 2]) }, 3, .25);
-    if (b.s < .4) return null;
-    const { w, h } = pyr.at(-1), sure = b.s; b = climb(pyr.at(-1), b, 2, .1, FINE);
-    return b.s < .4 ? null : { pts: b.c.map(p => [p[0] / w, p[1] / h]), score: sure };
+    return finish(b);
   }
 
   // ----- Tikkojen tunnistus -----
@@ -195,6 +277,27 @@ const Eye = (() => {
     const [dark, bright] = best;
     return !dark || (bright && bright.len >= 3 && bright.sum > .4 * dark.sum) ? bright : dark;
   }
+  // Kohina kärjen edessä venyttää tikkaa: etsitään kohta, jossa teräskärki oikeasti päättyy.
+  function settle(cur, ref, tip, dir) {
+    const g = gains(cur, ref), diff = (x, y) => {
+      const X = (x + HALF) / MM - .5, Y = (y + HALF) / MM - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 1 || v < 1 || u > N - 3 || v > N - 3) return 0;
+      const a = X - u, b = Y - v, D = i => (cur[3 * i] - g[0] * ref[3 * i] + cur[3 * i + 1] - g[1] * ref[3 * i + 1] + cur[3 * i + 2] - g[2] * ref[3 * i + 2]) / 3, i = v * N + u;
+      return (1 - b) * ((1 - a) * D(i) + a * D(i + 1)) + b * ((1 - a) * D(i + N) + a * D(i + N + 1));
+    };
+    let best = null;
+    for (let w = -2.5; w <= 2.5; w += .5) for (let k = -16; k <= 16; k += 4) {
+      const c = Math.cos(k * Math.PI / 180), s = Math.sin(k * Math.PI / 180), dx = dir[0] * c - dir[1] * s, dy = dir[0] * s + dir[1] * c, x = tip[0] - dir[1] * w - dir[0] * 8, y = tip[1] + dir[0] * w - dir[1] * 8, v = [];
+      for (let t = 0; t <= 10; t += .5) v.push((diff(x + dx * t - dy * .5, y + dy * t + dx * .5) + diff(x + dx * t + dy * .5, y + dy * t - dx * .5)) / 2);
+      let sum = 0; for (let i = 2; i < 14; i++) sum += v[i];
+      const q = Math.abs(sum) - Math.abs(k) * 1.5 - Math.abs(w) * 12; if (!best || q > best.q) best = { q, v, x, y, dx, dy, sign: Math.sign(sum) };
+    }
+    const v = best.v.map(q => q * best.sign), mid = v.slice(2, 12).sort((a, b) => a - b)[5]; if (mid < 14) return tip;
+    let i = v.length - 1; while (i > 4 && v[i] < mid / 2) i--;
+    if (i === 4 || i === v.length - 1) return tip;
+    const t = (i + (v[i] - mid / 2) / Math.max(1, v[i] - v[i + 1])) * .5;
+    return [best.x + best.dx * t, best.y + best.dy * t];
+  }
+  const STEEL = 8;// teräskärjen näkyvä pituus taulun pinnalla, mm
   // Uuden tikan kärki. Palauttaa null, jos muutosta ei ole, tai {ok:false}, jos kärkeä ei voi päätellä.
   function findDart(cur, ref) {
     const B = blobs(change(cur, ref)); if (!B.length) return null;
@@ -223,8 +326,13 @@ const Eye = (() => {
     const t = f.t0 + .6, tip = [mx + ux * t - uy * v, my + uy * t + ux * v];
     let seen = 0; while (seen < f.bins.length && wide(f.bins[seen]) < 4.2) seen++;// kärki erottuu jo rungon edessä
     const nd = needle(cur, ref, tip, [-ux, -uy], seen > 1 ? 1 : 3); if (nd) { tip[0] = nd.tip[0]; tip[1] = nd.tip[1] }
+    [tip[0], tip[1]] = settle(cur, ref, tip, [-ux, -uy]);
+    // Etupää rungon levyinen: teräskärki ei erotu taulusta, joten paikka arvioidaan rungon suunnasta.
+    const front = f.bins.slice(0, 3), past = (tip[0] - mx) * -ux + (tip[1] - my) * -uy + f.t0;
+    const guess = front.length === 3 && mean(front) > 5.2 && past < 3.5;
+    if (guess) { const q = f.t0 - STEEL; tip[0] = mx + ux * q - uy * v; tip[1] = my + uy * q + ux * v }
     const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4;
-    return { ok, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
+    return { ok, guess, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
   }
 
   // Seuraa kuvavirtaa. feed(kuva) palauttaa tapahtuman tai null: {type:'dart', ok, tip}, {type:'clear'}.
@@ -262,9 +370,9 @@ const Eye = (() => {
       let hidden = false;
       if (this.darts) { const e = change(this.ref, this.empty); let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
       this.ref = c; this.darts++; this.state = 'ready';
-      return { type: 'dart', ok: n.ok, hidden, tip: n.tip, info: n };
+      return { type: 'dart', ok: n.ok, hidden, guess: n.guess, dir: n.dir, tip: n.tip, info: n };
     }
   }
-  return { ANG, REF, pol, homography, findBoard, findDart, half, warp, template, track, moved, change, Watcher };
+  return { ANG, REF, RINGS, pol, homography, findBoard, findDart, half, warp, template, track, moved, change, Watcher };
 })();
 if (typeof module !== 'undefined') module.exports = Eye;
