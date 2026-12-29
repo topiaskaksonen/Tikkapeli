@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 4</p>
+<p id="ver">Versio 5</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -104,7 +104,9 @@ button:disabled{opacity:.4;cursor:default}
 #others div{line-height:1.2;display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
 #others div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #others .num{font-size:28px}
-#note{min-height:21px;font-size:15px;margin:3px 0;color:var(--dim)}
+#note{min-height:36px;font-size:16px;margin:4px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;line-height:1.2}
+#note>span:first-child{overflow-wrap:anywhere}.was{display:flex;gap:6px;flex:none}
+.was b{min-width:50px;height:34px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--up);display:grid;place-items:center;font-size:19px;font-weight:600}
 .keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:5px}
 .keys button{padding:0;font-size:20px}
 .keys .w{grid-column:span 2}
@@ -220,12 +222,12 @@ function replay(g){
       const p=close(true);wins[t]++;s[t]=0;
       const set=wins[t]===need;
       if(set&&++sets[t]===needS){win=t;break}
-      last={t,p,leg:true,set};if(set)wins=s.map(()=>0);leg++;t=((g.first||0)+leg)%N;s=s.map(()=>301);d=[];from=301;
+      last={t,p,leg:true,set,d};if(set)wins=s.map(()=>0);leg++;t=((g.first||0)+leg)%N;s=s.map(()=>301);d=[];from=301;
     }else if(left<=0||(g.out==='double'&&left===1)){
-      s[t]=from;close(false);last={t,bust:true};t=(t+1)%N;d=[];from=s[t];
+      s[t]=from;close(false);last={t,bust:true,d};t=(t+1)%N;d=[];from=s[t];
     }else{
       s[t]=left;
-      if(d.length===3){last={t,p:close(true)};t=(t+1)%N;d=[];from=s[t]}
+      if(d.length===3){last={t,p:close(true),d};t=(t+1)%N;d=[];from=s[t]}
     }
   }
   return{s,t,d,win,last,wins,sets,st,setNo:sets.reduce((a,x)=>a+x,0)+(win===null?1:0),legNo:wins.reduce((a,x)=>a+x,0)+(win===null?1:0)};
@@ -471,7 +473,9 @@ function draw(){
     $('now').innerHTML=`<div class="who">${esc(g.names[r.t])}${won?' voitti!':''}</div><div class="num">${r.s[r.t]}</div><div class="darts">${[0,1,2].map(i=>`<span>${r.d[i]?label(r.d[i]):''}</span>`).join('')}</div><div id="hint">${c?'Lopetus: '+c.map(label).join('  '):''}</div><small>Keskiarvo ${avg(r.st[r.t])}${r.st[r.t].dt?', tuplat '+pct(r.st[r.t]):''}${tally(r.t)}</small>`;
     $('others').innerHTML=g.names.map((n,i)=>i===r.t?'':`<div><span>${esc(n)}<br><small>ka ${avg(r.st[i])}${tally(i)}</small></span><span class="num">${r.s[i]}</span></div>`).join('');
     const l=r.last;
-    $('note').textContent=won||!l||r.d.length?'':l.leg?`${g.names[l.t]} voitti ${l.set&&mS?'setin. Uusi setti':'legin. Uusi legi'} alkaa.`:l.bust?`${g.names[l.t]}: yli meni, pisteet palautuivat.`:`${g.names[l.t]} heitti ${l.p}.`;
+// Edellinen vuoro jää näkyviin, kunnes seuraava on heitetty: tulos on helppo tarkistaa.
+    const txt=won||!l?'':l.leg?`${g.names[l.t]} voitti ${l.set&&mS?'setin':'legin'}`:l.bust?`${g.names[l.t]}: yli meni`:`${g.names[l.t]} heitti ${l.p}`;
+    $('note').innerHTML=txt&&`<span>${esc(txt)}</span><span class="was">${l.d.map(x=>`<b>${label(x)}</b>`).join('')}</span>`;
     $('pad').hidden=won;$('end').hidden=!won;
     for(const b of document.querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',+b.dataset.m===S.m);
     $('snd').textContent=S.snd?'Ääni päällä':'Ääni pois';$('snd').setAttribute('aria-pressed',S.snd);
