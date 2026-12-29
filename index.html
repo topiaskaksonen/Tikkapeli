@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 6</p>
+<p id="ver">Versio 7</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -796,6 +796,10 @@ const start=d=>{
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({...S,draft:$('name').value}));
 hot?.ready?hot.ready(start):start(hot?.data??{});
-if(standalone&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(standalone&&'serviceWorker'in navigator){
+  // Uusi versio käyttöön heti, mutta ei kesken pelin tai kameran käytön.
+  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(S.view==='home'&&!stream)location.reload()},{once:true});
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 }
 </script></body></html>
