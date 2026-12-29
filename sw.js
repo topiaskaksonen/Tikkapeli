@@ -1,6 +1,6 @@
 // Verkosta uusin versio, ilman nettiä viimeksi ladattu.
 const CACHE = 'tikkapeli';
-const FILES = ['./', 'manifest.json', 'icon.png'];
+const FILES = ['./', 'silma.js', 'manifest.json', 'icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

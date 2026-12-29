@@ -1,0 +1,266 @@
+// Tikkapelin silmä: etsii taulun kuvasta ja tunnistaa uudet tikat vertaamalla kuvaa edelliseen.
+// Kaikki koot millimetreinä taulun pinnalla, origo häränsilmässä, y alaspäin.
+const Eye = (() => {
+  const ANG = [-9, 81, 171, 261];// kohdistuspisteet tuplarenkaan ulkoreunalla (5|20, 13|6, 17|3, 8|11)
+  const pol = (r, a) => [r * Math.sin(a * Math.PI / 180), -r * Math.cos(a * Math.PI / 180)];
+  const REF = ANG.map(a => pol(170, a));
+
+  // Projektiivinen muunnos neljästä pisteparista (a -> b).
+  function homography(a, b) {
+    const M = [];
+    a.forEach(([x, y], i) => { const [u, v] = b[i]; M.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]) });
+    for (let c = 0; c < 8; c++) {
+      let k = c; for (let i = c; i < 8; i++) if (Math.abs(M[i][c]) > Math.abs(M[k][c])) k = i;
+      [M[c], M[k]] = [M[k], M[c]];
+      for (let i = 0; i < 8; i++) if (i !== c) { const f = M[i][c] / M[c][c]; for (let j = c; j < 9; j++) M[i][j] -= f * M[c][j] }
+    }
+    const h = M.map((q, i) => q[8] / q[i]);
+    return ([x, y]) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w] };
+  }
+
+  // ----- Taulun etsintä: punaisten ja vihreiden kenttien pitää osua malliin -----
+  function shrink(m) {
+    const w = m.w >> 1, h = m.h >> 1, d = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = 2 * y * m.w + 2 * x; d[y * w + x] = (m.d[i] + m.d[i + 1] + m.d[i + m.w] + m.d[i + m.w + 1]) / 4 }
+    return { w, h, d };
+  }
+  // [x, y, odotettu väri: 1 punainen, -1 vihreä, 0 ei kumpikaan]. Karkea malli etsii, tarkka asettaa reunat.
+  const model = (off, on, blank) => { const o = []; for (let s = 0; s < 20; s++) for (const k of [-off, 0, off]) { const c = s % 2 ? -1 : 1, a = s * 18 + k; for (const r of on) o.push([...pol(r, a), c]); for (const r of blank) o.push([...pol(r, a), 0]) } return o };
+  const ROUGH = model(6, [163.5, 168.5, 100.5, 105.5], [174, 158, 111, 95]), FINE = model(7.6, [163, 169, 100, 106], [171.6, 160.2, 108.8, 97.2]);
+  function fit(m, c, step = 1, M = ROUGH) {
+    const H = homography(REF, c); let on = 0, off = 0, n = 0, k = 0;
+    for (let i = 0; i < M.length; i += step) {
+      const [x, y, s] = M[i], p = H([x, y]), u = Math.floor(p[0]), v = Math.floor(p[1]);
+      const q = u >= 0 && v >= 0 && u < m.w && v < m.h ? m.d[v * m.w + u] : 0;
+      if (s) { on += s * q; n++ } else { off += Math.abs(q); k++ }
+    }
+    return on / n - .7 * off / k;
+  }
+  // Palauttaa neljä kohdistuspistettä suhteellisina (0–1) koordinaatteina tai null. Olettaa, että 20 on ylhäällä.
+  function findBoard(img) {
+    if (!img) return null;
+    const { data, width: W, height: h0 } = img, d = new Float32Array(W * h0);
+    for (let i = 0, j = 0; j < d.length; i += 4, j++) {
+      const r = data[i], g = data[i + 1], b = data[i + 2], q = Math.max(0, r - Math.max(g, b)) - Math.max(0, g - Math.max(r, b));
+      d[j] = Math.max(-1, Math.min(1, q / 60));
+    }
+    const pyr = [{ w: W, h: h0, d }]; while (Math.min(pyr[0].w, pyr[0].h) > 200) pyr.unshift(shrink(pyr[0]));
+    const m = pyr[0], S = Math.min(m.w, m.h), top = [];
+    for (let R = S * .2; R < S * .56; R *= 1.07) for (let y = R * .8; y < m.h - R * .8; y += 3) for (let x = R * .8; x < m.w - R * .8; x += 3) for (const t of [-12, -6, 0, 6, 12]) {
+      const c = ANG.map(a => { const p = pol(R, a + t); return [p[0] + x, p[1] + y] }), s = fit(m, c, 7);
+      if (top.length < 12 || s > top[11].s) { top.push({ s, c }); top.sort((a, b) => b.s - a.s); top.length = Math.min(top.length, 12) }
+    }
+    // Siirto, koko, venytys, kierto ja perspektiivi: kahdeksan tapaa liikuttaa kulmia.
+    const u = REF.map(p => [p[0] / 170, p[1] / 170]);
+    const modes = [u.map(() => [1, 0]), u.map(() => [0, 1]), u, u.map(p => [p[0], -p[1]]), u.map(p => [p[1], p[0]]), u.map(p => [-p[1], p[0]]), u.map(p => [p[0] * p[0], p[0] * p[1]]), u.map(p => [p[0] * p[1], p[1] * p[1]])];
+    const climb = (m, b, from, to, M) => {
+      b = { c: b.c, s: fit(m, b.c, 1, M) };
+      for (let st = from; st >= to; st /= 2) for (let go = true, n = 0; go && n < 40; n++) {
+        go = false;
+        for (const q of modes) for (const k of [st, -st]) { const c = b.c.map((p, i) => [p[0] + k * q[i][0], p[1] + k * q[i][1]]), s = fit(m, c, 1, M); if (s > b.s + 1e-6) { b = { c, s }; go = true } }
+      }
+      return b;
+    };
+    let b = null;
+    for (const t of top) { const r = climb(m, t, 6, .5); if (!b || r.s > b.s) b = r }
+    for (const l of pyr.slice(1)) b = climb(l, { c: b.c.map(p => [p[0] * 2, p[1] * 2]) }, 3, .25);
+    if (b.s < .4) return null;
+    const { w, h } = pyr.at(-1), sure = b.s; b = climb(pyr.at(-1), b, 2, .1, FINE);
+    return b.s < .4 ? null : { pts: b.c.map(p => [p[0] / w, p[1] / h]), score: sure };
+  }
+
+  // ----- Tikkojen tunnistus -----
+  const N = 640, HALF = 256, MM = 2 * HALF / N, P = N * N;
+  // Suoristaa kameran kuvan taulun tasoon (bilineaarinen näyte). Kuvan ulkopuoli jää mustaksi.
+  const toPx = (cal, w, h) => homography(REF, cal.map(p => [p[0] * w, p[1] * h]));
+  function warp(cal, img) {
+    const { data: D, width: w, height: h } = img, H = toPx(cal, w, h), o = new Uint8Array(P * 3);// 0 = kuvan ulkopuolella, muuten vähintään 1
+    for (let y = 0, j = 0; y < N; y++) for (let x = 0; x < N; x++, j += 3) {
+      const p = H([(x + .5) * MM - HALF, (y + .5) * MM - HALF]), X = p[0] - .5, Y = p[1] - .5, u = Math.floor(X), v = Math.floor(Y);
+      if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) continue;
+      const a = X - u, b = Y - v, k = 4 * (v * w + u), l = k + 4 * w, q = (1 - a) * (1 - b), r = a * (1 - b), s = (1 - a) * b, t = a * b;
+      for (let c = 0; c < 3; c++) o[j + c] = Math.max(1, q * D[k + c] + r * D[k + 4 + c] + s * D[l + c] + t * D[l + 4 + c] + .5);
+    }
+    return o;
+  }
+  // ----- Kohdistuksen seuranta: puhelimen pieni liike korjataan joka kuvassa vertaamalla tyhjän taulun kuvaan -----
+  const MODES = ([x, y]) => [[1, 0], [0, 1], [x, y], [x, -y], [y, x], [-y, x], [x * x, x * y], [x * y, y * y]];
+  function template(e) {
+    const L = new Float32Array(P); for (let i = 0; i < P; i++) L[i] = .3 * e[3 * i] + .6 * e[3 * i + 1] + .1 * e[3 * i + 2];
+    const level = (g, want) => {// g = näytepisteiden väli pikseleinä; keskiarvo 3x3 pisteestä
+      const at = i => { let s = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) s += L[i + g * (a * N + b)]; return s / 9 }, c = [];
+      for (let y = 40; y < N - 40; y += 2) for (let x = 40; x < N - 40; x += 2) {
+        const m = [(x + .5) * MM - HALF, (y + .5) * MM - HALF]; if (Math.hypot(...m) > 174) continue;
+        const i = y * N + x, gx = (at(i + g) - at(i - g)) / (2 * g * MM), gy = (at(i + g * N) - at(i - g * N)) / (2 * g * MM), s = Math.hypot(gx, gy);
+        if (s > 6 / g) c.push({ m, v: at(i), s, J: MODES([m[0] / 170, m[1] / 170]).map(q => gx * q[0] + gy * q[1]) });
+      }
+      const st = Math.max(1, c.length / want); return { g, p: Array.from({ length: Math.min(want, c.length) }, (_, k) => c[Math.floor(k * st)]) };
+    };
+    return [level(5, 2500), level(2, 3000), level(1, 4000)];
+  }
+  function track(T, cal, img) {
+    const { data: D, width: w, height: h } = img; let fitOk = 0;
+    for (const { g, p } of T) for (let it = 0; it < 5; it++) {
+      const H = toPx(cal, w, h), R = [];
+      for (const q of p) {
+        let s = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
+          const z = H([q.m[0] + a * g * MM, q.m[1] + b * g * MM]), X = z[0] - .5, Y = z[1] - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) continue;
+          const c = X - u, d = Y - v, k = 4 * (v * w + u), l = k + 4 * w, Y0 = i => .3 * D[i] + .6 * D[i + 1] + .1 * D[i + 2];
+          s += (1 - d) * ((1 - c) * Y0(k) + c * Y0(k + 4)) + d * ((1 - c) * Y0(l) + c * Y0(l + 4));
+        }
+        R.push(s / 9);
+      }
+      const rt = p.map((q, i) => q.v > 20 ? R[i] / q.v : 1).sort((a, b) => a - b), G = rt[rt.length >> 1] || 1;
+      const M = Array.from({ length: 8 }, () => new Float64Array(9)); fitOk = 0;
+      p.forEach((q, i) => {
+        const e = R[i] / G - q.v, k = 1 / (1 + (e / 18) ** 2) ** 2; if (Math.abs(e) < 25) fitOk++;
+        for (let a = 0; a < 8; a++) { const t = k * q.J[a]; for (let b = a; b < 8; b++) M[a][b] += t * q.J[b]; M[a][8] += t * e }
+      });
+      for (let a = 0; a < 8; a++) { for (let b = 0; b < a; b++) M[a][b] = M[b][a]; M[a][a] += 1e-3 + M[a][a] * 1e-4 }
+      for (let c = 0; c < 8; c++) for (let i = 0; i < 8; i++) if (i !== c) { const f = M[i][c] / M[c][c]; for (let j = c; j < 9; j++) M[i][j] -= f * M[c][j] }
+      const d = M.map((r, i) => r[8] / r[i]);
+      cal = REF.map(p => { const m = MODES([p[0] / 170, p[1] / 170]); let x = p[0], y = p[1]; m.forEach((q, i) => { x -= d[i] * q[0]; y -= d[i] * q[1] }); const z = H([x, y]); return [z[0] / w, z[1] / h] });
+      fitOk /= p.length;
+      if (Math.max(...d.map(Math.abs)) < .03) break;
+    }
+    return cal.flat().every(v => v > -.5 && v < 1.5) ? { cal, fit: fitOk } : { cal: null, fit: 0 };
+  }
+  function half(img, max) {// pienennys taulun etsintää varten
+    const k = Math.max(1, Math.round(Math.max(img.width, img.height) / max)); if (k === 1) return img;
+    const w = Math.floor(img.width / k), h = Math.floor(img.height / k), o = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { let s = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) s += img.data[4 * ((y * k + a) * img.width + x * k + b) + c]; o[4 * (y * w + x) + c] = s / k / k }
+    return { data: o, width: w, height: h };
+  }
+  // Kameran automaattinen valotus muuttuu: tasataan kirkkaus mediaanisuhteella.
+  function gains(a, b) {
+    return [0, 1, 2].map(c => { const r = []; for (let i = c; i < a.length; i += 303) if (b[i] > 30 && a[i] > 10 && b[i] < 245) r.push(a[i] / b[i]); r.sort((x, y) => x - y); return r.length > 50 ? Math.min(1.6, Math.max(.6, r[r.length >> 1])) : 1 });
+  }
+  // Nopea arvio muuttuneesta alasta (mm²) 6 mm ruutujen keskiarvoista: kohina ja pieni tärinä eivät näy.
+  const Q = 8, NB = N / Q;
+  function blocks(a) {
+    const o = new Float32Array(NB * NB * 3);
+    for (let y = 1; y < N; y += 2) for (let x = 1; x < N; x += 2) { const i = 3 * (y * N + x), k = 3 * ((y / Q | 0) * NB + (x / Q | 0)); o[k] += a[i]; o[k + 1] += a[i + 1]; o[k + 2] += a[i + 2] }
+    for (let i = 0; i < o.length; i++) o[i] /= Q * Q / 4;
+    return o;
+  }
+  function moved(a, b) {
+    const A = blocks(a), B = blocks(b), g = gains(a, b); let n = 0;
+    for (let i = 0; i < A.length; i += 3) if (Math.max(Math.abs(A[i] - g[0] * B[i]), Math.abs(A[i + 1] - g[1] * B[i + 1]), Math.abs(A[i + 2] - g[2] * B[i + 2])) > 24) n++;
+    return n * (Q * MM) ** 2;
+  }
+  // Muutoskartta, joka sietää pienen tärähdyksen: arvo saa löytyä vertailukuvan viereisistä pisteistä.
+  function change(a, b) {
+    const g = gains(a, b), o = new Uint8Array(P);
+    for (let y = 2; y < N - 2; y++) for (let x = 2; x < N - 2; x++) {
+      const i = y * N + x; let m = 0; if (!a[3 * i] || !b[3 * i] || !b[3 * (i - 2)] || !b[3 * (i + 2)] || !b[3 * (i - 2 * N)] || !b[3 * (i + 2 * N)]) continue;
+      for (let c = 0; c < 3; c++) {
+        const v = a[3 * i + c]; if (Math.abs(v - g[c] * b[3 * i + c]) <= m) continue;
+        let lo = 255, hi = 0; for (let k = -1; k < 2; k++) for (let l = -1; l < 2; l++) { const q = b[3 * (i + k * N + l) + c]; if (q < lo) lo = q; if (q > hi) hi = q }
+        m = Math.max(m, v - g[c] * hi, g[c] * lo - v);
+      }
+      o[i] = Math.min(255, m);
+    }
+    return o;
+  }
+  function blobs(d) {
+    const seen = new Uint8Array(P), out = [];
+    for (let s = 0; s < P; s++) if (d[s] > 38 && !seen[s]) {
+      const q = [s]; seen[s] = 1;
+      for (let k = 0; k < q.length; k++) { const i = q[k], x = i % N; if (x < 2 || x > N - 3 || i < 2 * N || i >= P - 2 * N) continue; for (let a = -2; a < 3; a++) for (let b = -2; b < 3; b++) { const j = i + a * N + b; if (!seen[j] && d[j] > 18) { seen[j] = 1; q.push(j) } } }
+      if (q.length >= 14) out.push(q);
+    }
+    return out.sort((a, b) => b.length - a.length);
+  }
+  const mm = i => [(i % N + .5) * MM - HALF, (Math.floor(i / N) + .5) * MM - HALF];
+  // Ohut teräskärki erottuu mustasta heikosti: seurataan runkoa jatkavaa viivaa, jolla kuva on muuttunut.
+  function needle(cur, ref, from, dir) {
+    const g = gains(cur, ref), diff = (x, y) => {
+      const X = (x + HALF) / MM - .5, Y = (y + HALF) / MM - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 1 || v < 1 || u > N - 3 || v > N - 3) return 0;
+      const a = X - u, b = Y - v, D = i => (cur[3 * i] - g[0] * ref[3 * i]) * .33 + (cur[3 * i + 1] - g[1] * ref[3 * i + 1]) * .34 + (cur[3 * i + 2] - g[2] * ref[3 * i + 2]) * .33, i = v * N + u;
+      return (1 - b) * ((1 - a) * D(i) + a * D(i + 1)) + b * ((1 - a) * D(i + N) + a * D(i + N + 1));
+    };
+    let best = null;
+    for (let w = -3; w <= 3; w += .5) for (let k = -24; k <= 24; k += 4) {
+      const c = Math.cos(k * Math.PI / 180), s = Math.sin(k * Math.PI / 180), dx = dir[0] * c - dir[1] * s, dy = dir[0] * s + dir[1] * c, x = from[0] - dir[1] * w, y = from[1] + dir[0] * w, v = [];
+      for (let t = 0; t <= 16; t += .5) v.push(diff(x + dx * t, y + dy * t));
+      let sum = 0, end = -1, sign = 0, miss = 0;
+      for (let i = 1; i < v.length - 1; i++) {
+        const m = (v[i - 1] + v[i] + v[i + 1]) / 3, on = Math.abs(m) > 14 && (!sign || m * sign > 0);
+        if (on) { sum += Math.min(Math.abs(m), 90) - 8; end = i; miss = 0; if (!sign && i > 2) sign = Math.sign(m) } else if (++miss > 1) break;
+      }
+      sum -= Math.abs(k) * .4 + Math.abs(w) * 4;
+      if (end >= 3 && (!best || sum > best.sum)) best = { sum, len: end * .5, tip: [x + dx * end * .5, y + dy * end * .5] };
+    }
+    return best;
+  }
+  // Uuden tikan kärki. Palauttaa null, jos muutosta ei ole, tai {ok:false}, jos kärkeä ei voi päätellä.
+  function findDart(cur, ref) {
+    const B = blobs(change(cur, ref)); if (!B.length) return null;
+    const box = q => { let a = N, b = 0, c = N, d = 0; for (const i of q) { const x = i % N, y = i / N | 0; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y) } return [a, b, c, d] };
+    // Musta varsi mustalla taululla jää näkymättä: sulka, runko ja kärki kootaan samaksi tikaksi.
+    let px = B[0], bb = box(px); const rest = B.slice(1).map(q => [q, box(q)]);
+    for (let again = true; again;) { again = false; for (let k = 0; k < rest.length; k++) { const [q, c] = rest[k], gx = Math.max(c[0] - bb[1], bb[0] - c[1], 0), gy = Math.max(c[2] - bb[3], bb[2] - c[3], 0); if (Math.hypot(gx, gy) * MM < (q.length * MM * MM > 40 ? 38 : 9)) { px = px.concat(q); bb = box(px); rest.splice(k--, 1); again = true } } }
+    const area = px.length * MM * MM; if (area < 90) return null;
+    const pts = px.map(mm); let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1] } mx /= pts.length; my /= pts.length;
+    let xx = 0, xy = 0, yy = 0; for (const p of pts) { const a = p[0] - mx, b = p[1] - my; xx += a * a; xy += a * b; yy += b * b }
+    const th = Math.atan2(2 * xy, xx - yy) / 2; let ux = Math.cos(th), uy = Math.sin(th);
+    const profile = () => {// viipaleet akselia pitkin, 2 mm välein
+      let t0 = 1e9, t1 = -1e9; for (const p of pts) { const t = (p[0] - mx) * ux + (p[1] - my) * uy; if (t < t0) t0 = t; if (t > t1) t1 = t }
+      const bins = Array.from({ length: Math.floor((t1 - t0) / 2) + 1 }, () => ({ n: 0, lo: 1e9, hi: -1e9, s: 0 }));
+      for (const p of pts) { const a = p[0] - mx, b = p[1] - my, t = a * ux + b * uy, v = b * ux - a * uy, q = bins[Math.floor((t - t0) / 2)]; q.n++; q.s += v; q.lo = Math.min(q.lo, v); q.hi = Math.max(q.hi, v) }
+      return { t0, t1, bins, len: t1 - t0 };
+    };
+    let f = profile(); const wide = b => b.n ? b.hi - b.lo + MM : 0, mean = a => a.reduce((x, b) => x + wide(b), 0) / a.length;
+    const k = Math.max(1, Math.round(f.bins.length * .35)), A = mean(f.bins.slice(0, k)), Z = mean(f.bins.slice(-k));
+    if (Z < A) { ux = -ux; uy = -uy; f = profile() }// kapea pää = kärki, alkupäässä
+    const W = Math.max(...f.bins.map(wide)), ratio = Math.min(A, Z) / Math.max(A, Z);
+    // Suora sovitetaan kapeaan osaan (kärki ja runko), jotta sulka ei vedä sitä vinoon.
+    const thin = []; for (let i = 0; i < f.bins.length; i++) { const b = f.bins[i]; if (b.n && wide(b) > Math.max(12, W * .6)) break; if (b.n) thin.push([f.t0 + 2 * i + 1, b.s / b.n, b.n]) }
+    let v = thin.length ? thin[0][1] : 0;
+    if (thin.length > 5) { let n = 0, a = 0, b = 0, c = 0, e = 0; for (const [t, s, w] of thin) { n += w; a += w * t; b += w * s; c += w * t * t; e += w * t * s } const sl = (n * e - a * b) / (n * c - a * a); v = (b - sl * a) / n + sl * f.t0 }
+    const t = f.t0 + .6, tip = [mx + ux * t - uy * v, my + uy * t + ux * v];
+    const nd = needle(cur, ref, tip, [-ux, -uy]); if (nd) { tip[0] = nd.tip[0]; tip[1] = nd.tip[1] }
+    const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4;
+    return { ok, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
+  }
+
+  // Seuraa kuvavirtaa. feed(kuva) palauttaa tapahtuman tai null: {type:'dart', ok, tip}, {type:'clear'}.
+  const HAND = 13000;
+  class Watcher {
+    constructor(cal) { this.cal = cal; this.reset() }
+    reset() { this.empty = this.ref = this.prev = this.T = null; this.still = this.lost = this.darts = 0; this.hand = false; this.state = 'init' }
+    setEmpty(c) { this.empty = this.ref = c; this.T = template(c) }
+    feed(img) {
+      if (this.T) {
+        const r = track(this.T, this.cal, img); this.fit = r.fit;
+        if (r.fit > .6) { this.cal = r.cal; this.lost = 0 }
+        else if (++this.lost % 8 === 7) {// puhelin siirtyi: etsitään taulu uudelleen
+          const b = findBoard(half(img, 960)), q = b && b.score > .7 ? track(this.T, b.pts, img) : null;
+          if (q && q.fit > .6) { this.cal = q.cal; this.lost = 0 }
+        }
+      }
+      const c = warp(this.cal, img), p = this.prev; this.prev = c;
+      if (!p) return null;
+      if (moved(c, p) > 100) { this.still = 0; if (this.ref && moved(c, this.ref) > HAND) this.hand = true; if (this.ref) this.state = this.hand ? 'hand' : 'move'; return null }
+      if (++this.still < 2 || (this.still > 5 && this.still % 8)) return null;// paikallaan olevaa kuvaa ei tutkita turhaan
+      if (!this.ref) { this.setEmpty(c); this.state = 'ready'; return null }
+      if (this.lost || moved(c, this.ref) > HAND) { this.hand = true; this.state = 'hand'; return null }
+      if (this.darts || this.hand) {
+        // Palasiko taulu tyhjäksi?
+        if (!findDart(c, this.empty)) { const had = this.darts; this.setEmpty(c); this.darts = 0; this.hand = false; this.state = 'ready'; return had ? { type: 'clear' } : null }
+      }
+      const n = findDart(c, this.ref);
+      if (!n) { this.ref = c; this.hand = false; this.state = 'ready'; return null }
+      if (this.hand) return null;// osa tikoista haettu: odotetaan, että taulu on tyhjä
+      // Poistettu tikka paljastaa tyhjän taulun; uusi tikka ei.
+      if (this.darts) { const e = change(c, this.empty); let g = 0; for (const i of n.px) if (e[i] < 18) g++; if (g > n.px.length * .6) { this.hand = true; this.state = 'hand'; return null } }
+      // Aiempi tikka kärjen edessä: paikka on arvio.
+      let hidden = false;
+      if (this.darts) { const e = change(this.ref, this.empty); let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
+      this.ref = c; this.darts++; this.state = 'ready';
+      return { type: 'dart', ok: n.ok, hidden, tip: n.tip, info: n };
+    }
+  }
+  return { ANG, REF, pol, homography, findBoard, findDart, half, warp, template, track, moved, change, Watcher };
+})();
+if (typeof module !== 'undefined') module.exports = Eye;
