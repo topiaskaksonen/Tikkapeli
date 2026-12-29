@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="fi"><head><meta charset="utf-8">
+<title>Tikkapeli 301</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tikkapeli">
+<meta name="theme-color" content="#141413">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#141413;--up:#242321;--line:#45423c;--ink:#f6eeda;--dim:#bdb5a2;--red:#d9281e;--green:#12813f;--cream:#eadfc0}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:17px/1.4 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:520px;margin:auto;padding:0 16px 24px}
+h1,h2,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;margin:0}
+h2{font-size:26px}
+button,input{font:inherit;color:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--up);touch-action:manipulation}
+button{cursor:pointer;font-weight:600;padding:0 14px}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--cream);outline-offset:2px}
+.go{width:100%;min-height:60px;background:var(--red);border-color:var(--red);color:#fff;font-size:21px}
+.row{display:flex;gap:8px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<div id="home">
+<style>
+.hero{height:250px;overflow:hidden;position:relative;background:#050505}
+.board{position:absolute;left:50%;bottom:22px;width:440px;height:440px;margin-left:-220px;border-radius:50%;background:#0b0b0b;border:2px solid #55514a}
+.board i{position:absolute;border-radius:50%;inset:var(--i)}
+.rg{background:repeating-conic-gradient(from -9deg,var(--red) 0 18deg,var(--green) 0 36deg);border:1px solid #c9c4b8}
+.bw{background:repeating-conic-gradient(from -9deg,#1a1917 0 18deg,var(--cream) 0 36deg);border:1px solid #c9c4b8}
+.board b{position:absolute;left:50%;top:50%;width:40px;height:30px;margin:-15px -20px;text-align:center;font:600 25px/30px "Barlow Condensed",sans-serif}
+.game{display:flex;justify-content:space-between;align-items:end;gap:12px;padding:18px 0}
+.game h1{font-size:92px;line-height:.8}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;flex:1;background:none}
+.seg button[aria-pressed=true]{background:var(--cream);color:#141413}
+.legs{display:grid;grid-template-columns:5fr 3fr;gap:12px}.legs .seg button{padding:0}#fmt{margin:8px 0 18px;color:var(--dim);font-size:15px}.ph{justify-content:space-between}
+.game p,.legs p{margin:0 0 6px;color:var(--dim);font-size:15px}
+#list{list-style:none;margin:12px 0 8px;padding:0;display:grid;gap:8px}
+.pick{flex:1;min-height:56px;text-align:left;display:flex;align-items:center;gap:12px;font-size:19px;overflow-wrap:anywhere}
+.pick span{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--dim);display:grid;place-items:center;font-size:17px}
+.pick[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.pick[aria-pressed=true] span{background:#fff;border-color:#fff;color:#0c5a2c}
+#list input,#add input{flex:1;width:100%;padding:0 14px}
+#msg{min-height:24px;margin:8px 0;color:var(--dim);font-size:15px}
+#novoice{color:var(--dim);font-size:15px;margin:0 0 10px}
+#resume,#tocam,#tostats,#torec{width:100%;margin-top:10px}
+</style>
+<div class="hero" aria-hidden="true"><div class="board" id="board">
+<i class="rg" style="--i:52px"></i><i class="bw" style="--i:62px"></i><i class="rg" style="--i:114px"></i><i class="bw" style="--i:124px"></i><i style="--i:202px;background:var(--green);border:1px solid #c9c4b8"></i><i style="--i:211px;background:var(--red)"></i>
+</div></div>
+<main>
+<div class="game"><h1>301</h1><div><p id="outl">Lopetus</p><div class="seg" role="group" aria-labelledby="outl"><button id="o2" data-out="double">Tuplaan</button><button id="o1" data-out="free">Vapaa</button></div></div></div>
+<div class="legs"><div><p id="legl">Legit settiin</p><div class="seg" role="group" aria-labelledby="legl"><button id="l1" data-legs="1">1</button><button id="l2" data-legs="2">2</button><button id="l3" data-legs="3">3</button><button id="l4" data-legs="4">4</button><button id="l5" data-legs="5">5</button></div></div><div><p id="setl">Setit voittoon</p><div class="seg" role="group" aria-labelledby="setl"><button id="x1" data-sets="1">1</button><button id="x2" data-sets="2">2</button><button id="x3" data-sets="3">3</button></div></div></div>
+<p id="fmt"></p>
+<div class="row ph"><h2>Pelaajat</h2><button id="mix">Arvo järjestys</button></div>
+<ul id="list"></ul>
+<form id="add" class="row"><input id="name" maxlength="16" placeholder="Uuden pelaajan nimi" aria-label="Uuden pelaajan nimi" autocomplete="off"><button>Lisää</button></form>
+<p id="msg" role="status"></p>
+<p id="novoice" hidden>Tästä selaimesta ei löytynyt suomenkielistä ääntä, joten tuloksia ei lueta ääneen.</p>
+<button class="go" id="start">Aloita peli</button>
+<button id="resume" hidden>Jatka keskeneräistä peliä</button>
+<button id="tostats">Tilastot</button>
+<button id="torec">Oma ääni selostajaksi</button>
+<button id="tocam">Kamera ja taulun kohdistus</button>
+</main></div>
+
+<div id="play" hidden>
+<style>
+.top{justify-content:space-between;padding:12px 0}#play main{padding-bottom:8px}#play .top{padding:3px 0}#play .top h2{font-size:21px;white-space:nowrap}#play .top button{white-space:nowrap;font-size:16px;padding:0 12px}#play button{min-height:46px}#play .go{min-height:60px}
+#pad button:active{background:var(--cream);color:#141413}
+#now{background:var(--red);color:#fff;margin:0 -16px;padding:8px 16px;text-align:center}
+#now.won{background:var(--green)}
+#now .who{font-size:21px;font-weight:600;overflow-wrap:anywhere}
+#now .num{font-size:80px;line-height:.86}
+.darts{display:flex;gap:8px;justify-content:center;margin-top:6px}
+.darts span{flex:0 1 90px;height:34px;border-radius:6px;background:#0000004d;display:grid;place-items:center;font-weight:600;font-size:19px}
+#others{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 16px;margin:2px 0}
+#others div{line-height:1.2;display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
+#others div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#others .num{font-size:28px}
+#note{min-height:21px;font-size:15px;margin:3px 0;color:var(--dim)}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:5px}
+.keys button{padding:0;font-size:20px}
+.keys .w{grid-column:span 2}
+#hint{min-height:24px;margin-top:4px;font-weight:600}
+#now small{font-size:15px}
+#others small{color:var(--dim);font-size:14px}
+#end{display:grid;gap:10px;margin-top:12px}
+</style>
+<main>
+<div class="row top"><h2 id="ptitle">301</h2><div class="row"><button id="snd"></button><button id="quit">Valikko</button></div></div>
+<section id="now" aria-live="polite"></section>
+<div id="others"></div>
+<p id="note" role="status"></p>
+<div id="pad"><div class="seg" role="group" aria-label="Kerroin seuraavalle tikalle"><button id="m1" data-m="1">Yksi</button><button id="m2" data-m="2">Tupla</button><button id="m3" data-m="3">Tripla</button></div><div class="keys" id="keys"></div></div>
+<div id="end"><button class="go" id="again">Uusi peli samoilla</button><button id="undo2">Kumoa viimeinen tikka</button></div>
+</main></div>
+
+<div id="stats" hidden>
+<style>
+#cards{display:grid;gap:18px}
+#cards h2{overflow-wrap:anywhere;padding-bottom:8px;border-bottom:2px solid var(--red)}
+#cards dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 0}
+#cards dl div{display:flex;flex-direction:column-reverse}
+#cards dt{color:var(--dim);font-size:14px}
+#cards dd{margin:0;font-size:52px}
+#hist p{color:var(--dim);font-size:15px;margin:24px 0 14px}
+#wipe{width:100%}
+</style>
+<main>
+<div class="row top"><h2>Tilastot</h2><button id="statq">Aloitusnäyttö</button></div>
+<p id="none">Tilastot kertyvät, kun ensimmäinen peli on pelattu loppuun.</p>
+<div id="cards"></div>
+<div id="hist"><p>Tuplayritys on tikka, jolla pelin olisi voinut lopettaa suoraan tuplaan (jäljellä 2–40, parillinen).</p><button id="wipe"></button></div>
+</main></div>
+
+<div id="rec" hidden>
+<style>
+#rtip{margin:6px 0 14px}
+#clips{list-style:none;margin:0;padding:0}
+#clips li{border-top:1px solid var(--line);padding:12px 0}
+#clips b{display:block;font-size:19px;font-weight:600}
+#clips small{display:block;color:var(--dim);font-size:14px;margin-bottom:8px}
+#clips .row button{flex:1}
+#clips .on{background:var(--red);border-color:var(--red);color:#fff}
+#clips .has{border-color:var(--green)}
+#addn,#move{margin-top:14px}#move>*{flex:1}#addn input{flex:1;padding:0 14px}
+</style>
+<main>
+<div class="row top"><h2>Oma ääni</h2><button id="recq">Aloitusnäyttö</button></div>
+<p id="rtip" role="status"></p>
+<ul id="clips"></ul>
+<form id="addn" class="row"><input id="num" type="number" inputmode="numeric" min="0" max="180" placeholder="Muu tulos, esim. 60" aria-label="Muu tulos äänitettäväksi, 0–180"><button>Lisää tulos</button></form>
+<div class="row" id="move"><button id="exp">Vie äänitykset</button><label class="file">Tuo äänitykset<input type="file" id="imp" accept=".json,application/json"></label></div>
+</main></div>
+
+<div id="cam" hidden>
+<style>
+#stage{position:relative;margin:0 -16px;background:#050505;min-height:200px;overflow:hidden}
+#stage video,#stage canvas{display:block;width:100%;height:auto}
+#stage svg{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stage.cal svg{touch-action:none}
+#stage #loupe{position:absolute;top:10px;width:130px;height:130px;border-radius:50%;border:3px solid var(--cream)}
+#tip{margin:12px 0;min-height:48px}
+#hit{font-size:52px;text-align:center;min-height:52px;margin:10px 0}
+.acts{display:grid;gap:10px}
+.file{display:grid;place-items:center;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--up);font-weight:600;cursor:pointer;position:relative}
+.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.file:focus-within{outline:3px solid var(--cream)}
+#zrow{gap:12px}#zoom{flex:1;accent-color:var(--red)}
+</style>
+<main>
+<div class="row top"><h2>Kamera</h2><button id="camq">Aloitusnäyttö</button></div>
+<div id="stage"><video id="vid" playsinline muted autoplay hidden></video><canvas id="still" hidden></canvas><svg id="grid" aria-label="Pisteruudukko taulun päällä"></svg><canvas id="loupe" width="260" height="260" hidden></canvas></div>
+<p id="tip" role="status"></p>
+<div id="hit" class="num" aria-live="polite"></div>
+<div class="acts">
+<div class="row" id="zrow" hidden><label for="zoom">Zoom</label><input type="range" id="zoom"><span id="zv"></span></div>
+<button class="go" id="cals">Kohdista taulu</button>
+<button class="go" id="calok">Tallenna kohdistus</button>
+<button class="go" id="con">Käynnistä kamera</button>
+<button id="coff">Sammuta kamera</button>
+<label class="file">Kokeile valokuvalla<input type="file" id="photo" accept="image/*"></label>
+</div>
+</main></div>
+
+<script>
+{
+const $=i=>document.getElementById(i),KEY='tikkapeli-v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S={players:[{id:1,name:'Pelaaja 1'},{id:2,name:'Pelaaja 2'}],sel:[1,2],out:'double',game:null,view:'home',edit:null,m:1,legs:1,sets:1,snd:true,nums:[],log:[]};
+const label=d=>d.n===0?'Ohi':['','','D','T'][d.m]+d.n;
+
+// Laskee koko ottelun heittolistasta. Kumoaminen = viimeisen heiton poisto.
+function replay(g){
+  const N=g.names.length,need=g.legs||1,needS=g.sets||1;
+  let s=g.names.map(()=>301),t=g.first||0,leg=0,d=[],from=301,win=null,last=null;
+  let wins=s.map(()=>0);
+  const sets=s.map(()=>0),st=s.map(()=>({darts:0,pts:0,dt:0,dh:0}));
+  const close=ok=>{const p=ok?d.reduce((a,x)=>a+x.m*x.n,0):0,q=st[t];q.darts+=d.length;q.pts+=p;return p};
+  for(const x of g.throws){
+    d.push(x);
+    const was=s[t],left=was-x.m*x.n,q=st[t];
+    // Tuplayritys: jäljellä oleva luku olisi loppunut yhteen tuplaan (2–40). 50 lasketaan vain, jos häränsilmä osui.
+    if(g.out==='double'&&((was<=40&&was%2===0)||(left===0&&x.m===2))){q.dt++;if(left===0&&x.m===2)q.dh++}
+    if(left===0&&(g.out==='free'||x.m===2)){
+      const p=close(true);wins[t]++;s[t]=0;
+      const set=wins[t]===need;
+      if(set&&++sets[t]===needS){win=t;break}
+      last={t,p,leg:true,set};if(set)wins=s.map(()=>0);leg++;t=((g.first||0)+leg)%N;s=s.map(()=>301);d=[];from=301;
+    }else if(left<=0||(g.out==='double'&&left===1)){
+      s[t]=from;close(false);last={t,bust:true};t=(t+1)%N;d=[];from=s[t];
+    }else{
+      s[t]=left;
+      if(d.length===3){last={t,p:close(true)};t=(t+1)%N;d=[];from=s[t]}
+    }
+  }
+  return{s,t,d,win,last,wins,sets,st,setNo:sets.reduce((a,x)=>a+x,0)+(win===null?1:0),legNo:wins.reduce((a,x)=>a+x,0)+(win===null?1:0)};
+}
+const avg=q=>q.darts?(q.pts/q.darts*3).toFixed(1).replace('.',','):'–';
+const pct=q=>q.dt?Math.round(q.dh/q.dt*100)+' %':'–';
+// Lopetusehdotus: vähiten tikkoja, helpoimmat ja tutuimmat kohdat ensin.
+const AIM=[];
+for(let n=1;n<=20;n++)AIM.push({n,m:1,c:1+(20-n)*.01},{n,m:2,c:6+(20-n)*.05},{n,m:3,c:3+(20-n)*.2});
+AIM.push({n:25,m:1,c:4},{n:25,m:2,c:8});
+const DBL=[20,16,18,12,10,8,14,6,4,2,19,17,15,13,11,9,7,5,3,1,25];
+const memo={};
+function best(left,free){const k=left+(free?'f':'d');return k in memo?memo[k]:memo[k]=find(left,free)}
+function find(left,free){
+  let b=null;
+  for(const x of AIM)if(x.n*x.m===left&&(free||x.m===2)){const c=free&&x.m!==2?x.c:5+DBL.indexOf(x.n)*.3;if(!b||c<b.c)b={c,d:[x]}}
+  return b;
+}
+function checkout(left,k,free){
+  if(left>k*60)return null;
+  let b=best(left,free);if(b||k<2)return b&&b.d;
+  for(const x of AIM){const e=left-x.n*x.m>0&&best(left-x.n*x.m,free);if(e&&(!b||x.c+e.c<b.c))b={c:x.c+e.c,d:[x,...e.d]}}
+  if(b||k<3)return b&&b.d;
+  for(const x of AIM)for(const y of AIM){const l=left-x.n*x.m-y.n*y.m,e=l>0&&y.c>=x.c-3&&best(l,free);if(e&&(!b||x.c+y.c+e.c<b.c))b={c:x.c+y.c+e.c,d:x.n*x.m>=y.n*y.m?[x,y,...e.d]:[y,x,...e.d]}}
+  return b&&b.d;
+}
+// Pelattu ottelu tilastoihin; kumoaminen poistaa sen sieltä.
+function record(){
+  const g=S.game,r=replay(g);S.log=S.log.filter(x=>x.id!==g.id);
+  if(r.win!==null)S.log.push({id:g.id,at:Date.now(),names:g.names,ids:g.ids,win:r.win,wins:(S.game.sets||1)>1?r.sets:r.wins,st:r.st});
+}
+// ----- Äänet: luodaan selaimessa, ei ladattavia tiedostoja -----
+let ac=null;
+function tone(f,at,len,type='triangle',vol=.25,to=f){
+  const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+at;
+  o.type=type;o.frequency.setValueAtTime(f,s);o.frequency.exponentialRampToValueAtTime(to,s+len);
+  g.gain.setValueAtTime(vol,s);g.gain.exponentialRampToValueAtTime(.001,s+len);
+  o.connect(g).connect(ac.destination);o.start(s);o.stop(s+len);
+}
+function thud(){
+  const n=Math.floor(ac.sampleRate*.05),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3;
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+  s.buffer=b;f.type='lowpass';f.frequency.value=1400;g.gain.value=.7;s.connect(f).connect(g).connect(ac.destination);s.start();
+  tone(170,0,.11,'sine',.6,60);
+}
+// Yleisön kohahdus: suodatettua kohinaa, joka nousee ja vaimenee.
+function crowd(len,vol){
+  const n=Math.floor(ac.sampleRate*len),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(.75+.25*Math.sin(i/ac.sampleRate*38)*Math.random());
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t0=ac.currentTime;
+  s.buffer=b;f.type='bandpass';f.frequency.setValueAtTime(700,t0);f.frequency.linearRampToValueAtTime(1300,t0+len*.3);f.Q.value=.7;
+  g.gain.setValueAtTime(.001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+len*.2);g.gain.exponentialRampToValueAtTime(.001,t0+len);
+  s.connect(f).connect(g).connect(ac.destination);s.start();
+}
+const tune=(a,step,len)=>a.forEach((f,i)=>tone(f,.08+i*step,len));
+function sound(x,r){
+  if(!S.snd)return;
+  try{
+    ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume();
+    const c=call(S.game,r);if(c)say(c);
+    if(x.n)thud();else tone(300,0,.14,'sine',.2,180);
+    const l=r.d.length?null:r.last;
+    if(r.win!==null)crowd(3,.2);else if(l&&!l.bust&&l.p>=100)crowd([0,1.4,2.2,3.5][level(l.p)],[0,.1,.16,.25][level(l.p)]);
+    if(r.win!==null)tune([523,659,784,1047,784,1047],.13,.4);
+    else if(l?.leg)tune([523,659,784],.12,.35);
+    else if(l?.bust)tune([220,165],.16,.3);
+    else if(l?.p===180)tune([784,988,1175,1568],.09,.4);
+    else if(l?.p>=100)tune([784,1047],.1,.3);
+    else if(x.m===3)tone(1319,.05,.18,'sine',.15);
+    else if(x.m===2)tone(988,.05,.18,'sine',.15);
+  }catch(e){}
+}
+// ----- Suomenkielinen kuuluttaja: käyttää laitteen omaa ääntä -----
+const ONES=['nolla','yksi','kaksi','kolme','neljä','viisi','kuusi','seitsemän','kahdeksan','yhdeksän','kymmenen'];
+function words(n){
+  if(n<=10)return ONES[n];
+  if(n<20)return ONES[n-10]+'toista';
+  if(n<100)return ONES[Math.floor(n/10)]+'kymmentä'+(n%10?ONES[n%10]:'');
+  const h=Math.floor(n/100);return(h===1?'sata':ONES[h]+'sataa')+(n%100?words(n%100):'');
+}
+const synth=window.speechSynthesis;let voice=null,later=0;
+function findVoice(){
+  const v=synth?.getVoices()||[];// Luonnollisin suomenkielinen ääni ensin.
+  const good=x=>/natural|neural|premium|enhanced|parannettu/i.test(x.name+' '+x.voiceURI)?2:x.localService?1:0;
+  voice=v.filter(x=>/^fi/i.test(x.lang)).sort((a,b)=>good(b)-good(a))[0]||null;
+  $('novoice').hidden=!!voice||(!!synth&&!v.length);
+}
+findVoice();synth?.addEventListener?.('voiceschanged',findVoice);
+// ----- Omat äänitykset: tallessa vain tämän laitteen selaimessa (IndexedDB) -----
+// 'own' on tällä laitteella tehdyt; 'shared' tulee sivun mukana tiedostosta tikkapeli-aanet.json, jos sellainen on.
+const clips={},own={},shared={},AF='tikkapeli-aanet.json';let dbp=null;
+const b64=b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const okKey=k=>/^(n\d{1,3}|p1[04]0|out|bust|start|leg|set|win)$/.test(k);
+function readPack(j){
+  if(!j||typeof j.clips!=='object')throw 0;const o={};
+  for(const[k,v]of Object.entries(j.clips))if(okKey(k))o[k]=unb64(v);
+  const n=Object.keys(o).filter(k=>k[0]==='n'&&k!=='n180').map(k=>+k.slice(1)).filter(x=>x<180);
+  S.nums=[...new Set([...S.nums,...n])].sort((a,b)=>b-a);return o;
+}
+const store=(mode,fn)=>(dbp=dbp||new Promise((ok,no)=>{const q=indexedDB.open('tikkapeli',1);q.onupgradeneeded=()=>q.result.createObjectStore('clips');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}))
+  .then(d=>new Promise((ok,no)=>{const x=d.transaction('clips',mode),q=fn(x.objectStore('clips'));x.oncomplete=()=>ok(q?.result);x.onerror=x.onabort=()=>no(x.error)}));
+const audio=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume();return ac};
+const decoded={};
+// Purkaa äänityksen, leikkaa hiljaisuuden alusta ja lopusta ja tasaa voimakkuuden.
+async function decode(k){
+  if(decoded[k])return decoded[k];
+  const b=await audio().decodeAudioData(clips[k].slice(0)),d=b.getChannelData(0);
+  let top=0;for(const v of d)top=Math.max(top,Math.abs(v));
+  let i=0,j=d.length-1;while(i<j&&Math.abs(d[i])<top*.08)i++;while(j>i&&Math.abs(d[j])<top*.05)j--;
+  const from=Math.max(0,i/b.sampleRate-.04),to=Math.min(b.duration,j/b.sampleRate+.12);
+  return decoded[k]={b,from,len:to-from,gain:top>.001?Math.min(8,.95/top):0};
+}
+let run=0,node=null;
+const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
+async function playClip(k){
+  const c=await decode(k),me=run,s=ac.createBufferSource(),g=ac.createGain();
+  s.buffer=c.b;g.gain.value=c.gain;s.connect(g).connect(ac.destination);node=s;
+  await Promise.race([new Promise(ok=>{s.onended=ok;s.start(0,c.from,c.len)}),wait(c.len*1000+500)]);
+  if(me===run)node=null;
+}
+const speak=(x,e)=>{
+  if(!synth||(!voice&&synth.getVoices().length))return Promise.resolve();
+  const u=new SpeechSynthesisUtterance(x);u.lang='fi-FI';if(voice)u.voice=voice;
+  u.rate=[1.1,1.1,1.05,1][e];u.pitch=[1,1.03,1.06,1.08][e];
+  return Promise.race([new Promise(ok=>{u.onend=u.onerror=ok;synth.speak(u)}),wait(x.length*130+2500)]);
+};
+const hush=()=>{run++;synth?.cancel();try{node?.stop()}catch(e){}node=null};
+// Osat: [lause, innostus 0-3, äänityksen tunnus]. Äänitys soi, jos sellainen on; muuten puhuu laitteen ääni.
+async function say(list){
+  if(!S.snd)return;
+  if(typeof list==='string')list=[[list,0]];
+  const busy=node||synth?.speaking||synth?.pending;if(busy)hush();
+  const me=++run,parts=[];
+  for(const[x,e,k]of list){
+    if(k&&clips[k])parts.push({k});
+    else if(x){const p=parts.at(-1);if(p&&p.x&&p.e===e)p.x+=' '+x;else parts.push({x,e})}
+  }
+  const pause=[0,250,450,800][list[0][1]]||(busy?60:0);if(pause)await wait(pause);
+  for(const p of parts){
+    if(me!==run)return;
+    try{p.k?await playClip(p.k):await speak(p.x,p.e)}catch(e){}
+  }
+}
+const LINES=[['n180','Satakahdeksankymmentä!','Kun vuoro on 180'],['p140','Mahtavaa! Nyt lähti!','Vuoro 140–179, tuloksen jälkeen'],['p100','Hieno vuoro!','Vuoro 100–139, tuloksen jälkeen'],['out','Mikä lopetus!','Lopetus 100 pisteestä tai yli'],['bust','Yli meni!','Kun heitto menee yli'],['start','Peli alkaa!','Ottelun alussa'],['leg','Legi!','Kun legi voitetaan'],['set','Setti!','Kun setti voitetaan'],['win','Peli ohi, voittaja on selvillä!','Kun ottelu voitetaan']];
+let mic=null,taking=null,rmsg='';
+function drawRec(){
+  $('rtip').textContent=rmsg||(taking?'Äänitys käynnissä. Puhu nyt ja paina Lopeta.':'Paina Äänitä ja lue repliikki eläytyen. Äänittämättömät kohdat puhuu laitteen oma ääni.');
+  $('exp').disabled=!Object.keys(clips).length||!!taking;
+  const all=[...LINES,...S.nums.map(n=>['n'+n,words(n),`Kun vuoro on ${n}`])];
+  $('clips').innerHTML=all.map(([k,x,w])=>`<li><b>${esc(x[0].toUpperCase()+x.slice(1))}</b><small>${esc(w)}</small><div class="row"><button data-take="${k}" class="${taking===k?'on':''}"${taking&&taking!==k?' disabled':''}>${taking===k?'Lopeta':clips[k]?'Uudelleen':'Äänitä'}</button>${clips[k]&&!taking?`<button data-hear="${k}" class="has">Kuuntele</button>${own[k]?`<button data-drop="${k}">Poista</button>`:''}`:''}</div></li>`).join('');
+}
+async function take(k){
+  if(taking){if(mic?.state==='recording')mic.stop();return}
+  hush();rmsg='';
+  let st;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw{name:'none'};
+    st=await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){
+    rmsg=e.name==='NotAllowedError'?'Mikrofoniin ei saatu lupaa. Jos annoit luvan juuri äsken, paina Äänitä uudelleen. Claude-sovelluksessa äänitys ei toimi: avaa sivu Safarissa.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt tästä laitteesta.':'Äänitys ei toimi tässä selaimessa. Avaa sivu Safarissa.';
+    return draw();
+  }
+  if(S.view!=='rec'){st.getTracks().forEach(x=>x.stop());return}
+  const got=[];mic=new MediaRecorder(st);taking=k;
+  const limit=setTimeout(()=>mic.state==='recording'&&mic.stop(),10000);
+  mic.ondataavailable=e=>got.push(e.data);
+  mic.onstop=async()=>{
+    clearTimeout(limit);st.getTracks().forEach(x=>x.stop());taking=null;
+    const was=clips[k];
+    try{
+      const buf=await new Blob(got,{type:mic.mimeType}).arrayBuffer();
+      clips[k]=buf;delete decoded[k];const c=await decode(k);
+      if(!c.gain||c.len<.15)throw 0;
+      own[k]=buf;
+      await store('readwrite',s=>s.put(buf,k)).then(()=>{rmsg='Tallennettu. Paina Kuuntele.'},()=>{rmsg='Äänitys toimii nyt, mutta selain ei tallentanut sitä pysyvästi.'});
+    }catch(e){if(was)clips[k]=was;else delete clips[k];delete decoded[k];rmsg='Äänitystä ei kuulunut. Yritä uudelleen lähempänä puhelinta.'}
+    draw();
+  };
+  mic.start();draw();
+}
+store('readonly',s=>{const v=s.getAll(),k=s.getAllKeys();k.onsuccess=()=>k.result.forEach((x,i)=>{own[x]=clips[x]=v.result[i];delete decoded[x]});return k}).then(()=>{if(S.view==='rec')draw()}).catch(()=>{});
+// Sivun mukana tulevat äänitykset (GitHub-versio).
+const standalone=!window.claude&&/^https?:$/.test(location.protocol);
+if(standalone)fetch(AF).then(r=>r.ok?r.json():null).then(j=>{
+  if(!j)return;const o=readPack(j);for(const k in o){shared[k]=o[k];if(!own[k]){clips[k]=o[k];delete decoded[k]}}
+  if(S.view==='rec')draw();
+}).catch(()=>{});
+const PRAISE={1:['Hieno vuoro!','Hyvin heitetty!','Hyvä!'],2:['Mahtavaa!','Nyt lähti!','Huikeaa!'],3:['Täydellinen vuoro!','Mikä heittäjä!','Uskomatonta!']};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const level=p=>p===180?3:p>=140?2:p>=100?1:0;
+// Mitä sanotaan heiton jälkeen: vuoron tulos ja seuraavan pelaajan jäljellä oleva luku, jos lopetus on mahdollinen.
+function call(g,r){
+  const big=p=>p>=100?[[words(p)+'!',3,'n'+p],['Mikä lopetus!',3,'out']]:p>=60?[[words(p)+'!',1,'n'+p],['Hieno lopetus!',1]]:[];
+  if(r.win!==null)return[...big(r.d.reduce((a,x)=>a+x.m*x.n,0)),[`Peli ohi. ${g.names[r.win]} voitti!`,2,'win']];
+  const l=r.last;if(!l||r.d.length)return null;
+  if(l.leg)return[...big(l.p),[`${g.names[l.t]} voitti ${l.set&&(g.sets||1)>1?'setin':'legin'}!`,1,l.set&&(g.sets||1)>1?'set':'leg']];
+  const left=r.s[r.t],fin=checkout(left,3,g.out==='free'),e=l.bust?0:level(l.p);
+  return[l.bust?['Yli meni.',0,'bust']:[words(l.p)+(e?'!':'.'),e,'n'+l.p],...(e&&!(e===3&&clips.n180)?[[pick(PRAISE[e]),e,['','p100','p140'][e]]]:[]),...(fin?[[`${g.names[r.t]}, jäljellä ${words(left)}.`,0]]:[])];
+}
+let wipe=false;
+function drawStats(){
+  const M=new Map();
+  for(const l of S.log)l.names.forEach((n,i)=>{
+    const id=l.ids?.[i],p=S.players.find(p=>p.id===id),k=p?'p'+id:'n'+n,q=l.st[i];
+    const a=M.get(k)||{name:p?p.name:n,darts:0,pts:0,dt:0,dh:0};
+    a.darts+=q.darts;a.pts+=q.pts;a.dt+=q.dt||0;a.dh+=q.dh||0;M.set(k,a);
+  });
+  const none=!S.log.length;$('none').hidden=!none;$('hist').hidden=none;
+  $('cards').innerHTML=[...M.values()].sort((a,b)=>b.pts/b.darts-a.pts/a.darts).map(a=>`<section><h2>${esc(a.name)}</h2><dl>${[['Keskiarvo',avg(a)],['Tuplan osumat'+(a.dt?`, ${a.dh}/${a.dt}`:''),pct(a)]].map(([k,v])=>`<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl></section>`).join('');
+  $('wipe').textContent=wipe?'Poista kaikki tilastot? Vahvista napauttamalla':'Tyhjennä tilastot';
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function draw(){
+  const home=S.view==='home';$('home').hidden=!home;$('play').hidden=S.view!=='play';$('cam').hidden=S.view!=='cam';
+  $('stats').hidden=S.view!=='stats';$('rec').hidden=S.view!=='rec';
+  if(S.view==='rec'){drawRec();return save()}
+  if(S.view==='cam'){drawCam();return save()}
+  if(S.view==='stats'){drawStats();return save()}
+  if(home){
+    for(const b of document.querySelectorAll('[data-out]'))b.setAttribute('aria-pressed',b.dataset.out===S.out);
+    for(const b of document.querySelectorAll('[data-legs]'))b.setAttribute('aria-pressed',+b.dataset.legs===S.legs);
+    for(const b of document.querySelectorAll('[data-sets]'))b.setAttribute('aria-pressed',+b.dataset.sets===S.sets);
+    $('fmt').textContent=S.sets>1?`Setin saa ${S.legs===1?'yhdellä legillä':S.legs+' legillä'}, ottelun ${S.sets} setillä.`:S.legs>1?`Ottelun voittaa, kun saa ${S.legs} legiä.`:'Ottelun voittaa yhdellä legillä.';
+    $('mix').disabled=S.sel.length<2;
+    $('list').innerHTML=S.players.map(p=>{
+      const k=S.sel.indexOf(p.id);
+      return S.edit===p.id
+      ?`<li class="row"><input id="ed" maxlength="16" value="${esc(p.name)}" aria-label="Pelaajan nimi"><button data-ok="${p.id}">Valmis</button><button data-del="${p.id}">Poista</button></li>`
+      :`<li class="row"><button class="pick" data-pick="${p.id}" aria-pressed="${k>=0}"><span>${k>=0?k+1:''}</span>${esc(p.name)}</button><button data-edit="${p.id}" aria-label="Muokkaa: ${esc(p.name)}">Muokkaa</button></li>`}).join('');
+    const n=S.sel.length;
+    $('msg').textContent=n?'Numero näyttää heittojärjestyksen.':'Valitse vähintään yksi pelaaja.';
+    $('start').disabled=!n;$('start').textContent=n>1?`Aloita peli, ${n} pelaajaa`:'Aloita peli';
+    $('resume').hidden=!(S.game&&S.game.throws.length&&replay(S.game).win===null);
+  }else{
+    const g=S.game,r=replay(g),won=r.win!==null,mL=(g.legs||1)>1,mS=(g.sets||1)>1,tally=i=>(mS?`, setit ${r.sets[i]}`:'')+(mL?`, legit ${r.wins[i]}`:'');
+    const c=won?null:checkout(r.s[r.t],3-r.d.length,g.out==='free');
+    $('ptitle').textContent=[mS&&`Setti ${r.setNo}`,mL&&`Legi ${r.legNo}`].filter(Boolean).join(', ')||'301';
+    $('now').className=won?'won':'';
+    $('now').innerHTML=`<div class="who">${esc(g.names[r.t])}${won?' voitti!':''}</div><div class="num">${r.s[r.t]}</div><div class="darts">${[0,1,2].map(i=>`<span>${r.d[i]?label(r.d[i]):''}</span>`).join('')}</div><div id="hint">${c?'Lopetus: '+c.map(label).join('  '):''}</div><small>Keskiarvo ${avg(r.st[r.t])}${r.st[r.t].dt?', tuplat '+pct(r.st[r.t]):''}${tally(r.t)}</small>`;
+    $('others').innerHTML=g.names.map((n,i)=>i===r.t?'':`<div><span>${esc(n)}<br><small>ka ${avg(r.st[i])}${tally(i)}</small></span><span class="num">${r.s[i]}</span></div>`).join('');
+    const l=r.last;
+    $('note').textContent=won||!l||r.d.length?'':l.leg?`${g.names[l.t]} voitti ${l.set&&mS?'setin. Uusi setti':'legin. Uusi legi'} alkaa.`:l.bust?`${g.names[l.t]}: yli meni, pisteet palautuivat.`:`${g.names[l.t]} heitti ${l.p}.`;
+    $('pad').hidden=won;$('end').hidden=!won;
+    for(const b of document.querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',+b.dataset.m===S.m);
+    $('snd').textContent=S.snd?'Ääni päällä':'Ääni pois';$('snd').setAttribute('aria-pressed',S.snd);
+    $('k25').disabled=S.m===3;$('undo').disabled=!g.throws.length;
+  }
+  save();
+}
+
+// ----- Kamera ja kohdistus -----
+// Kohdistuspisteet: tuplarenkaan ulkoreuna neljän sektorirajan kohdalla (asteina ylhäältä myötäpäivään).
+const SEC=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5],ANG=[-9,81,171,261],PAIR=['5 | 20','13 | 6','17 | 3','8 | 11'];
+const pol=(r,a)=>[r*Math.sin(a*Math.PI/180),-r*Math.cos(a*Math.PI/180)];
+let src=null,cal=false,pts=null,stream=null,spot=null,err='',size=[3,4];
+// Projektiivinen muunnos neljästä pisteparista (a -> b).
+function homography(a,b){
+  const M=[];
+  a.forEach(([x,y],i)=>{const[u,v]=b[i];M.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])});
+  for(let c=0;c<8;c++){
+    let k=c;for(let i=c;i<8;i++)if(Math.abs(M[i][c])>Math.abs(M[k][c]))k=i;
+    [M[c],M[k]]=[M[k],M[c]];
+    for(let i=0;i<8;i++)if(i!==c){const f=M[i][c]/M[c][c];for(let j=c;j<9;j++)M[i][j]-=f*M[c][j]}
+  }
+  const h=M.map((q,i)=>q[8]/q[i]);
+  return([x,y])=>{const w=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+}
+const REF=ANG.map(a=>pol(170,a));
+function scoreAt(mm){
+  const r=Math.hypot(mm[0],mm[1]),a=(Math.atan2(mm[0],-mm[1])*180/Math.PI+369)%360;
+  if(r<=6.35)return{n:25,m:2};if(r<=15.9)return{n:25,m:1};if(r>170)return{n:0,m:1};
+  return{n:SEC[Math.floor(a/18)],m:r>=162?2:r>=99&&r<=107?3:1};
+}
+const VH=()=>1000*size[1]/size[0],toV=p=>[p[0]*1000,p[1]*VH()];
+function drawGrid(){
+  const p=cal?pts:S.cal,g=$('grid');g.setAttribute('viewBox',`0 0 1000 ${VH()}`);
+  if(!p||!src){g.innerHTML='';return}
+  const H=homography(REF,p.map(toV)),q=(r,a)=>H(pol(r,a)).map(v=>v.toFixed(1)).join(' ');
+  const ring=r=>'M'+Array.from({length:72},(_,i)=>q(r,i*5)).join('L')+'Z';
+  const d=[6.35,15.9,99,107,162,170].map(ring).join('')+SEC.map((_,i)=>`M${q(15.9,i*18-9)}L${q(170,i*18-9)}`).join('');
+  g.innerHTML=(d.includes('NaN')||d.includes('Inf')?'':`<path d="${d}" fill="none" stroke="#00e5ff" stroke-width="2.5"/>`)
+    +(cal?p.map((c,i)=>{const[x,y]=toV(c);return`<circle cx="${x}" cy="${y}" r="30" fill="#00e5ff33" stroke="#fff" stroke-width="5"/><circle cx="${x}" cy="${y}" r="4" fill="#fff"/><text x="${x+(i===3?-44:i===1?44:0)}" y="${y+(i===0?-46:i===2?76:12)}" text-anchor="${i===3?'end':i===1?'start':'middle'}" font-size="42" font-weight="700" fill="#fff" stroke="#000" stroke-width="9" paint-order="stroke">${PAIR[i]}</text>`}).join(''):'')
+    +(spot&&!cal?`<circle cx="${spot[0]}" cy="${spot[1]}" r="13" fill="var(--red)" stroke="#fff" stroke-width="5"/>`:'');
+}
+function drawCam(){
+  const v=src==='video';
+  $('vid').hidden=!v||cal;$('still').hidden=!src||(v&&!cal);$('stage').className=cal?'cal':'';
+  $('con').hidden=v||cal;$('coff').hidden=!v||cal;$('cals').hidden=!src||cal;$('calok').hidden=!cal;
+  $('con').className=src?'':'go';$('cals').textContent=S.cal?'Kohdista uudelleen':'Kohdista taulu';
+  document.querySelector('.file').hidden=cal;$('zrow').hidden=!v||cal||!$('zoom').max||$('zoom').dataset.on!=='1';
+  $('tip').textContent=err||(cal?'Vedä neljä pistettä tuplarenkaan ulkoreunaan, merkittyjen numeroiden väliselle langalle. Ruudukon pitää osua taulun lankoihin.'
+    :!src?'Käynnistä kamera tai valitse valokuva taulusta.'
+    :S.cal?'Napauta taulua ja tarkista, että sovellus kertoo oikean kohdan.'
+    :'Rajaa taulu niin, että koko tuplarengas näkyy. Kohdista sitten taulu.');
+  $('hit').hidden=cal||!src||!S.cal;if(!spot)$('hit').textContent='';
+  drawGrid();
+}
+function setSize(w,h){size=[w,h]}
+function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null;$('vid').srcObject=null;if(src==='video')src=null;cal=false;spot=null}
+async function startCam(){
+  err='';const no='Kamera ei ole käytettävissä tässä näkymässä. Jos olet Claude-sovelluksessa, avaa tämä sivu Safarissa. Valokuvalla voit kokeilla kohdistusta silti.';
+  if(!navigator.mediaDevices?.getUserMedia){err=no;return draw()}
+  $('con').disabled=true;
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(S.view!=='cam'){st.getTracks().forEach(t=>t.stop());return}
+    stream=st;const v=$('vid'),tr=st.getVideoTracks()[0];v.srcObject=st;src='video';spot=null;
+    tr.onended=()=>{stopCam();err='Kamera sammui. Käynnistä se uudelleen.';draw()};
+    const z=tr.getCapabilities?.().zoom,el=$('zoom');el.dataset.on=z&&z.max>z.min?'1':'';
+    if(z){el.min=z.min;el.max=Math.min(z.max,5);el.step=.1;el.value=S.zoom||tr.getSettings().zoom||1;zoom()}
+    await v.play().catch(()=>{});
+  }catch(e){
+    err=e.name==='NotAllowedError'?'Kameraan ei saatu lupaa. Jos annoit luvan juuri äsken, paina Käynnistä kamera uudelleen. Claude-sovelluksessa kamera ei toimi: avaa sivu Safarissa.':e.name==='NotFoundError'?'Kameraa ei löytynyt tästä laitteesta.':e.name==='NotReadableError'?'Kamera on toisen sovelluksen käytössä. Sulje se ja yritä uudelleen.':no;
+  }finally{$('con').disabled=false}
+  draw();
+}
+function zoom(){const z=+$('zoom').value;$('zv').textContent=z.toFixed(1).replace('.',',')+'x';S.zoom=z;stream?.getVideoTracks()[0].applyConstraints({advanced:[{zoom:z}]}).catch(()=>{})}
+function snap(el,w,h){const c=$('still'),k=Math.min(1,2000/Math.max(w,h));c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);setSize(c.width,c.height)}
+function loupe(p){
+  const c=$('loupe'),x=c.getContext('2d'),s=$('still'),w=s.width/9;
+  c.hidden=false;c.style.left=p[0]>.5?'10px':'auto';c.style.right=p[0]>.5?'auto':'10px';
+  x.fillStyle='#000';x.fillRect(0,0,260,260);x.drawImage(s,p[0]*s.width-w/2,p[1]*s.height-w/2,w,w,0,0,260,260);
+  x.strokeStyle='#00e5ff';x.lineWidth=2;x.beginPath();x.moveTo(130,0);x.lineTo(130,260);x.moveTo(0,130);x.lineTo(260,130);x.stroke();
+}
+let drag=null;
+const at=e=>{const b=$('grid').getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
+$('grid').onpointerdown=e=>{
+  const p=at(e),v=toV(p);
+  if(cal){
+    const d=pts.map(q=>{const c=toV(q);return Math.hypot(c[0]-v[0],c[1]-v[1])}),i=d.indexOf(Math.min(...d));
+    if(d[i]<170){drag={i,from:p,was:pts[i]};$('grid').setPointerCapture(e.pointerId);loupe(pts[i])}
+  }
+};
+$('grid').onpointermove=e=>{
+  if(!drag)return;const p=at(e),f=v=>Math.min(1,Math.max(0,v));
+  pts[drag.i]=[f(drag.was[0]+p[0]-drag.from[0]),f(drag.was[1]+p[1]-drag.from[1])];loupe(pts[drag.i]);drawGrid();
+};
+$('grid').onpointerup=$('grid').onpointercancel=()=>{drag=null;$('loupe').hidden=true};
+$('grid').onclick=e=>{
+  if(cal||!src||!S.cal)return;
+  spot=toV(at(e));const d=scoreAt(homography(S.cal.map(toV),REF)(spot));
+  $('hit').textContent=d.n===0?'Ohi':d.n===25?(d.m===2?'Häränsilmä, 50':'Ulompi bull, 25'):`${['','','Tupla ','Tripla '][d.m]}${d.n}${d.m>1?', '+d.m*d.n:''}`;
+  drawGrid();
+};
+$('tocam').onclick=()=>{err='';S.view='cam';draw();scrollTo(0,0)};
+$('camq').onclick=()=>{stopCam();src=null;S.view='home';draw();scrollTo(0,0)};
+$('con').onclick=startCam;$('coff').onclick=()=>{stopCam();draw()};$('zoom').oninput=zoom;
+$('vid').onresize=$('vid').onloadedmetadata=()=>{const v=$('vid');if(v.videoWidth&&!cal){setSize(v.videoWidth,v.videoHeight);drawGrid()}};
+$('cals').onclick=()=>{
+  if(src==='video'){const v=$('vid');if(!v.videoWidth)return;snap(v,v.videoWidth,v.videoHeight)}
+  const k=size[0]/size[1],R=Math.min(1,1/k)*.3;
+  pts=S.cal?S.cal.map(p=>[...p]):ANG.map(a=>{const[x,y]=pol(R,a);return[.5+x,.5+y*k]});
+  err='';spot=null;cal=true;draw();
+};
+$('calok').onclick=()=>{S.cal=pts;cal=false;draw()};
+$('photo').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image(),u=URL.createObjectURL(f);
+  im.onload=()=>{stopCam();snap(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(u);src='photo';spot=null;err='';draw()};
+  im.onerror=()=>{URL.revokeObjectURL(u);err='Kuvaa ei voitu avata. Kokeile toista kuvaa.';draw()};im.src=u;
+};
+addEventListener('pagehide',stopCam);
+
+function begin(first){S.game={id:Date.now(),ids:[...S.sel],legs:S.legs,sets:S.sets,names:S.sel.map(i=>S.players.find(p=>p.id===i).name),out:S.out,first,throws:[]};S.view='play';S.m=1;draw();scrollTo(0,0);say([['',0,'start'],[S.game.names[first]+' aloittaa.',0]])}
+function rename(id){const v=$('ed').value.trim();if(v)S.players.find(p=>p.id===id).name=v;S.edit=null;draw()}
+function undo(){hush();S.game.throws.pop();S.m=1;record();draw()}
+
+$('board').insertAdjacentHTML('beforeend',[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5].map((n,i)=>{const a=i*Math.PI/10;return`<b style="transform:translate(${Math.sin(a)*192}px,${-Math.cos(a)*192}px)">${n}</b>`}).join(''));
+$('keys').innerHTML=Array.from({length:20},(_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('')+'<button id="k25" data-n="25">25</button><button class="w" data-n="0">Ohi</button><button class="w" id="undo">Kumoa</button>';
+
+document.querySelector('.game').onclick=e=>{const b=e.target.closest('[data-out]');if(b){S.out=b.dataset.out;draw()}};
+document.querySelector('.legs').onclick=e=>{const b=e.target.closest('button');if(b){if(b.dataset.legs)S.legs=+b.dataset.legs;else S.sets=+b.dataset.sets;draw()}};
+$('mix').onclick=()=>{const a=S.sel;for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}draw();$('msg').textContent='Aloittaja: '+S.players.find(p=>p.id===a[0]).name+'.'};
+$('tostats').onclick=()=>{wipe=false;S.view='stats';draw();scrollTo(0,0)};
+$('torec').onclick=()=>{rmsg='';S.view='rec';draw();scrollTo(0,0)};
+$('recq').onclick=()=>{hush();if(mic?.state==='recording')mic.stop();S.view='home';draw();scrollTo(0,0)};
+$('clips').onclick=e=>{
+  const d=e.target.closest('button')?.dataset;if(!d)return;
+  if(d.take)take(d.take);
+  if(d.hear){hush();playClip(d.hear).catch(()=>{rmsg='Äänitystä ei voitu toistaa. Äänitä se uudelleen.';draw()})}
+  if(d.drop){hush();delete own[d.drop];delete decoded[d.drop];if(shared[d.drop])clips[d.drop]=shared[d.drop];else delete clips[d.drop];store('readwrite',s=>s.delete(d.drop)).catch(()=>{});rmsg='';draw()}
+};
+$('exp').onclick=async()=>{
+  const data=JSON.stringify({v:1,clips:Object.fromEntries(Object.entries(clips).map(([k,v])=>[k,b64(v)]))});
+  rmsg='';
+  try{
+    if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=AF;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+    else{const d=await window.claude?.use?.('downloads');if(!d)throw{code:'none'};await d.save({filename:AF,data})}
+    rmsg='Äänitykset ovat tiedostossa '+AF+'.';
+  }catch(e){rmsg='Tiedostoa ei tallennettu. Avaa sivu Safarissa ja yritä uudelleen.'}
+  draw();
+};
+$('imp').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const o=readPack(JSON.parse(await f.text())),n=Object.keys(o).length;if(!n)throw 0;
+    for(const k in o){own[k]=clips[k]=o[k];delete decoded[k]}
+    rmsg=`Tuotiin ${n} äänitystä.`;
+    await store('readwrite',s=>{for(const k in o)s.put(o[k],k)}).catch(()=>{rmsg+=' Selain ei tallentanut niitä pysyvästi.'});
+  }catch(x){rmsg='Tiedostoa ei voitu lukea. Valitse '+AF+'.'}
+  draw();
+};
+$('addn').onsubmit=e=>{
+  e.preventDefault();const n=+$('num').value;
+  if($('num').value===''||!Number.isInteger(n)||n<0||n>180){rmsg='Kirjoita luku 0–180.';return draw()}
+  if(n!==180&&!S.nums.includes(n))S.nums=[...S.nums,n].sort((a,b)=>b-a);$('num').value='';rmsg='';draw();
+};
+$('statq').onclick=()=>{S.view='home';draw();scrollTo(0,0)};
+$('wipe').onclick=()=>{if(wipe)S.log=[];wipe=!wipe;draw()};
+$('list').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.pick){const i=+d.pick;S.sel=S.sel.includes(i)?S.sel.filter(x=>x!==i):[...S.sel,i];draw()}
+  if(d.edit){S.edit=+d.edit;draw();$('ed').focus();$('ed').select()}
+  if(d.ok)rename(+d.ok);
+  if(d.del){const i=+d.del;S.players=S.players.filter(p=>p.id!==i);S.sel=S.sel.filter(x=>x!==i);S.edit=null;draw()}
+};
+$('list').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='ed'){e.preventDefault();rename(S.edit)}};
+$('add').onsubmit=e=>{
+  e.preventDefault();const v=$('name').value.trim();
+  if(!v){$('msg').textContent='Kirjoita ensin nimi.';return}
+  const id=Math.max(0,...S.players.map(p=>p.id))+1;S.players.push({id,name:v});S.sel.push(id);$('name').value='';draw();
+};
+$('start').onclick=()=>{if(S.edit!==null)rename(S.edit);if(S.sel.length)begin(0)};
+$('resume').onclick=()=>{S.view='play';draw();scrollTo(0,0)};
+$('quit').onclick=()=>{hush();S.view='home';draw();scrollTo(0,0)};
+$('pad').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='undo')return undo();
+  if(b.dataset.m){S.m=+b.dataset.m;return draw()}
+  const n=+b.dataset.n;S.game.throws.push({n,m:n?S.m:1});S.m=1;record();draw();sound(S.game.throws.at(-1),replay(S.game));
+};
+$('undo2').onclick=undo;
+$('snd').onclick=()=>{S.snd=!S.snd;draw();if(S.snd)say('Äänet päällä');else hush()};
+$('again').onclick=()=>{const g=S.game;S.game={...g,id:Date.now(),first:((g.first||0)+1)%g.names.length,throws:[]};S.m=1;draw();say([['',0,'start'],[S.game.names[S.game.first]+' aloittaa.',0]])};
+
+const start=d=>{
+  let o=d&&d.players?d:null;
+  if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(o&&o.players)S={...S,...o};
+  if((S.view==='play'&&!S.game)||!['home','play','cam','stats','rec'].includes(S.view))S.view='home';
+  if(S.game&&!S.game.id)S.game.id=Date.now();
+  if(o&&o.draft)$('name').value=o.draft;
+  draw();
+};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({...S,draft:$('name').value}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+if(standalone&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>
