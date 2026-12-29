@@ -71,6 +71,22 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tocam">Kamera ja taulun kohdistus</button>
 </main></div>
 
+<div id="bull" hidden>
+<style>
+#bull .top{padding:12px 0}
+#bull p{margin:0 0 14px}
+#bulls{display:grid;gap:10px;margin:18px 0}
+#bulls button{min-height:72px;font-size:22px;overflow-wrap:anywhere}
+#bulls button:active{background:var(--green);border-color:var(--green)}
+#bull .dim{color:var(--dim);font-size:15px}
+</style>
+<main>
+<div class="row top"><h2>Kuka aloittaa?</h2><button id="bullq">Takaisin</button></div>
+<p>Jokainen heittää yhden tikan häränsilmään. Napauta pelaajaa, jonka tikka osui lähimmäs.</p>
+<div id="bulls"></div>
+<p class="dim">Jos tikat ovat yhtä lähellä, heittäkää uudelleen.</p>
+</main></div>
+
 <div id="play" hidden>
 <style>
 .top{justify-content:space-between;padding:12px 0}#play main{padding-bottom:8px}#play .top{padding:3px 0}#play .top h2{font-size:21px;white-space:nowrap}#play .top button{white-space:nowrap;font-size:16px;padding:0 12px}#play button{min-height:46px}#play .go{min-height:60px}
@@ -416,7 +432,8 @@ function drawStats(){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function draw(){
   const home=S.view==='home';$('home').hidden=!home;$('play').hidden=S.view!=='play';$('cam').hidden=S.view!=='cam';
-  $('stats').hidden=S.view!=='stats';$('rec').hidden=S.view!=='rec';
+  $('stats').hidden=S.view!=='stats';$('rec').hidden=S.view!=='rec';$('bull').hidden=S.view!=='bull';
+  if(S.view==='bull'){$('bulls').innerHTML=S.sel.map((id,i)=>`<button data-first="${i}">${esc(S.players.find(p=>p.id===id).name)}</button>`).join('');return save()}
   if(S.view==='rec'){drawRec();return save()}
   if(S.view==='cam'){drawCam();return save()}
   if(S.view==='stats'){drawStats();return save()}
@@ -623,7 +640,9 @@ $('add').onsubmit=e=>{
   if(!v){$('msg').textContent='Kirjoita ensin nimi.';return}
   const id=Math.max(0,...S.players.map(p=>p.id))+1;S.players.push({id,name:v});S.sel.push(id);$('name').value='';draw();
 };
-$('start').onclick=()=>{if(S.edit!==null)rename(S.edit);if(S.sel.length)begin(0)};
+$('start').onclick=()=>{if(S.edit!==null)rename(S.edit);if(S.sel.length<2){if(S.sel.length)begin(0);return}S.view='bull';draw();scrollTo(0,0);say('Heittäkää häränsilmään. Lähimpänä oleva aloittaa.')};
+$('bulls').onclick=e=>{const b=e.target.closest('[data-first]');if(b){hush();begin(+b.dataset.first)}};
+$('bullq').onclick=()=>{hush();S.view='home';draw();scrollTo(0,0)};
 $('resume').onclick=()=>{S.view='play';draw();scrollTo(0,0)};
 $('quit').onclick=()=>{hush();S.view='home';draw();scrollTo(0,0)};
 $('pad').onclick=e=>{
@@ -640,7 +659,7 @@ const start=d=>{
   let o=d&&d.players?d:null;
   if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   if(o&&o.players)S={...S,...o};
-  if((S.view==='play'&&!S.game)||!['home','play','cam','stats','rec'].includes(S.view))S.view='home';
+  if((S.view==='play'&&!S.game)||!['home','play','cam','stats','rec','bull'].includes(S.view)||(S.view==='bull'&&S.sel.length<2))S.view='home';
   if(S.game&&!S.game.id)S.game.id=Date.now();
   if(o&&o.draft)$('name').value=o.draft;
   draw();
