@@ -49,6 +49,7 @@ button:disabled{opacity:.4;cursor:default}
 .pick[aria-pressed=true] span{background:#fff;border-color:#fff;color:#0c5a2c}
 #list input,#add input{flex:1;width:100%;padding:0 14px}
 #msg{min-height:24px;margin:8px 0;color:var(--dim);font-size:15px}
+#ver{text-align:center;color:var(--dim);font-size:14px;margin:12px 0 0}
 #novoice{color:var(--dim);font-size:15px;margin:0 0 10px}
 #resume,#tocam,#tostats,#torec{width:100%;margin-top:10px}
 </style>
@@ -69,6 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
+<p id="ver">Versio 3</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -83,7 +85,7 @@ button:disabled{opacity:.4;cursor:default}
 <main>
 <div class="row top"><h2>Kuka aloittaa?</h2><button id="bullq">Takaisin</button></div>
 <p>Jokainen heittää yhden tikan häränsilmään. Napauta pelaajaa, jonka tikka osui lähimmäs.</p>
-<p id="bullcam" class="dim" role="status" hidden></p>
+<p id="bullcam" class="dim" role="status" hidden style="padding-left:40px;min-height:30px"></p>
 <div id="bulls"></div>
 <p class="dim">Jos tikat ovat yhtä lähellä, heittäkää uudelleen.</p>
 </main></div>
@@ -109,7 +111,7 @@ button:disabled{opacity:.4;cursor:default}
 #hint{min-height:24px;margin-top:4px;font-weight:600}
 #now small{font-size:15px}
 #others small{color:var(--dim);font-size:14px}
-#play #eyes{width:100%;min-height:34px;font-size:15px;font-weight:500;padding:4px 10px;margin-top:4px;line-height:1.25}#eyes.warn{border-color:var(--cream);background:var(--cream);color:#141413}
+#play #eyes{width:100%;min-height:34px;font-size:15px;font-weight:500;padding:4px 10px 4px 44px;margin-top:4px;line-height:1.25}#eyes.warn{border-color:var(--cream);background:var(--cream);color:#141413}
 #end{display:grid;gap:10px;margin-top:12px}
 </style>
 <main>
@@ -168,6 +170,7 @@ button:disabled{opacity:.4;cursor:default}
 #stage.cal svg{touch-action:none}
 #stage #loupe{position:absolute;top:10px;width:130px;height:130px;border-radius:50%;border:3px solid var(--cream)}
 #tip{margin:12px 0;min-height:48px}
+#camst{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;text-align:center;font-weight:600}
 #hit{font-size:52px;text-align:center;min-height:52px;margin:10px 0}
 .acts{display:grid;gap:10px}
 .file{display:grid;place-items:center;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--up);font-weight:600;cursor:pointer;position:relative}
@@ -179,6 +182,7 @@ button:disabled{opacity:.4;cursor:default}
 <div class="row top"><h2>Kamera</h2><button id="camq">Aloitusnäyttö</button></div>
 <div id="stage"><video id="vid" playsinline muted autoplay hidden></video><canvas id="still" hidden></canvas><svg id="grid" aria-label="Pisteruudukko taulun päällä"></svg><canvas id="loupe" width="260" height="260" hidden></canvas></div>
 <p id="tip" role="status"></p>
+<p id="camst" role="status" hidden></p>
 <div id="hit" class="num" aria-live="polite"></div>
 <div class="acts">
 <div class="row" id="zrow" hidden><label for="zoom">Zoom</label><input type="range" id="zoom"><span id="zv"></span></div>
@@ -191,7 +195,7 @@ button:disabled{opacity:.4;cursor:default}
 </div>
 </main></div>
 
-<video id="eye" playsinline muted aria-hidden="true" style="position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<video id="eye" playsinline muted aria-hidden="true" hidden style="position:absolute;width:30px;height:30px;border-radius:6px;object-fit:cover;pointer-events:none"></video>
 <script src="silma.js"></script>
 <script>
 {
@@ -444,7 +448,7 @@ function draw(){
   if(S.view==='cam'){drawCam();return save()}
   if(S.view==='stats'){drawStats();return save()}
   if(home){
-    $('tocam').textContent=stream&&S.cal?'Kamera päällä: laskee pisteet':'Kamera pisteiden laskuun';
+    $('tocam').textContent=stream?'Kamera päällä':'Kamera pisteiden laskuun';
     for(const b of document.querySelectorAll('[data-out]'))b.setAttribute('aria-pressed',b.dataset.out===S.out);
     for(const b of document.querySelectorAll('[data-legs]'))b.setAttribute('aria-pressed',+b.dataset.legs===S.legs);
     for(const b of document.querySelectorAll('[data-sets]'))b.setAttribute('aria-pressed',+b.dataset.sets===S.sets);
@@ -509,7 +513,7 @@ function drawCam(){
     :!src?'Käynnistä kamera tai valitse valokuva taulusta.'
     :v&&S.cal?'Taulu löytyi. Kokeile: heitä tikka, niin sovellus kertoo kohdan. Kamera jää päälle, kun palaat aloitusnäyttöön. Taulun pitää olla tyhjä, kun kamera käynnistyy.'
     :S.cal?'Taulu löytyi. Napauta taulua ja tarkista, että sovellus kertoo oikean kohdan.'
-    :'Rajaa taulu niin, että koko tuplarengas näkyy. Kohdista sitten taulu.');
+    :'Aseta puhelin pidikkeeseen niin, että koko taulu näkyy ja 20 on ylhäällä. Taulu haetaan itsestään.');
   $('hit').hidden=cal||!src||!S.cal;if(!spot)$('hit').textContent='';
   if(v&&!cal&&$('vid').paused)$('vid').play().catch(()=>{});
   drawGrid();
@@ -530,7 +534,7 @@ async function startCam(){
     $('eye').srcObject=st;await Promise.all([v.play(),$('eye').play()]).catch(()=>{});
     keepAwake();
     for(let i=0;i<40&&!v.videoWidth;i++)await wait(100);
-    if(v.videoWidth){setSize(v.videoWidth,v.videoHeight);await wait(700);align()}
+    if(v.videoWidth){setSize(v.videoWidth,v.videoHeight);await wait(700);align();err=''}
     loop();
   }catch(e){
     err=e.name==='NotAllowedError'?'Kameraan ei saatu lupaa. Jos annoit luvan juuri äsken, paina Käynnistä kamera uudelleen. Claude-sovelluksessa kamera ei toimi: avaa sivu Safarissa.':e.name==='NotFoundError'?'Kameraa ei löytynyt tästä laitteesta.':e.name==='NotReadableError'?'Kamera on toisen sovelluksen käytössä. Sulje se ja yritä uudelleen.':no;
@@ -548,24 +552,32 @@ function align(){
   const v=$('vid'),c=$('still'),img=src==='video'?v.videoWidth&&grab(v,v.videoWidth,v.videoHeight):src&&grab(c,c.width,c.height);
   if(!img)return;
   const b=Eye.findBoard(Eye.half(img,960));watch=null;spot=null;
-  if(b){S.cal=b.pts;err=''}else{S.cal=null;err='Taulua ei löytynyt. Rajaa niin, että koko taulu näkyy ja 20 on ylhäällä, ja paina Etsi taulu uudelleen. Voit myös kohdistaa käsin.'}
+  if(b){S.cal=b.pts;err=''}else{S.cal=null;if(src!=='video')err='Taulua ei löytynyt. Rajaa niin, että koko taulu näkyy ja 20 on ylhäällä, ja paina Etsi taulu uudelleen. Voit myös kohdistaa käsin.'}
 }
 async function keepAwake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream){keepAwake();$('eye').play().catch(()=>{})}});
+let oops='',tried=0,seenT=-1,seenAt=0;
 async function loop(){
   if(loopOn)return;loopOn=true;
   while(stream){
-    const v=$('eye');
-    if(!document.hidden&&!cal&&S.cal&&v.videoWidth){
+    const v=S.view==='cam'?$('vid'):$('eye'),now=Date.now();
+    if(document.hidden||cal)seenAt=now;
+    else{
       if(v.paused)v.play().catch(()=>{});
+      if(v.currentTime!==seenT){seenT=v.currentTime;seenAt=now}
       try{
-        watch=watch||new Eye.Watcher(S.cal);
-        const e=watch.feed(grab(v,v.videoWidth,v.videoHeight));
-        if(S.view==='cam'&&watch.cal!==S.cal){S.cal=watch.cal;drawGrid()}
-        if(e)seen(e);
-        drawEyes();
-      }catch(x){console.error(x)}
+        if(!v.videoWidth||now-seenAt>1500)oops='Kameran kuva on pysähtynyt. Sammuta kamera ja käynnistä se uudelleen.';
+        else if(!S.cal){// yritetään, kunnes taulu löytyy
+          oops='';if(now-tried>1200){const im=grab(v,v.videoWidth,v.videoHeight),b=Eye.findBoard(Eye.half(im,960));tried=Date.now();if(b){S.cal=b.pts;err='';watch=null;if(S.view==='cam'){setSize(im.width,im.height);draw()}}}
+        }else{
+          oops='';watch=watch||new Eye.Watcher(S.cal);
+          const e=watch.feed(grab(v,v.videoWidth,v.videoHeight));
+          if(watch.cal!==S.cal){S.cal=watch.cal;if(S.view==='cam')drawGrid()}
+          if(e)seen(e);
+        }
+      }catch(x){console.error(x);oops='Virhe: '+(x?.message||x)}
     }
+    drawEyes();
     await wait(60);
   }
   loopOn=false;drawEyes();
@@ -601,16 +613,22 @@ function seen(e){
 }
 let eyesWas='';
 function drawEyes(){
-  const on=!!stream&&!!S.cal,w=watch;let t='',warn=false;
+  const on=!!stream,w=watch;let t='',warn=false;
   if(on){
-    if(eyeMsg){t=eyeMsg;warn=true}
+    if(oops){t=oops;warn=true}
+    else if(!S.cal){t='Etsin taulua. Koko taulun pitää näkyä, 20 ylhäällä.';warn=true}
+    else if(eyeMsg&&S.view!=='cam'){t=eyeMsg;warn=true}
     else if(!w||w.state==='init')t='Kamera valmistelee. Pidä taulu tyhjänä.';
-    else if(waitClear)t='Hae tikat taulusta.';
+    else if(waitClear&&S.view!=='cam')t='Hae tikat taulusta.';
+    else if(w.lost>6)t='Puhelin liikkui. Etsin taulua uudelleen.';
     else if(w.hand)t='Odotetaan, että taulu on tyhjä. Napauta, jos se on jo.';
     else t=S.view==='bull'?(S.sel[dist.length]!=null?`Kamera valmis. Heittovuoro: ${S.players.find(p=>p.id===S.sel[dist.length]).name}`:''):'Kamera valmis. Heitä.';
   }
+  const at=on&&{play:$('eyes'),bull:$('bullcam'),home:$('tocam')}[S.view],ev=$('eye');
+  ev.hidden=!at;$('camst').hidden=!on||S.view!=='cam'||cal;
+  if(at&&!at.hidden){const q=at.getBoundingClientRect();ev.style.left=q.left+scrollX+(S.view==='bull'?0:S.view==='home'?9:6)+'px';ev.style.top=q.top+scrollY+Math.max(0,(q.height-30)/2)+'px'}
   const k=on+t+warn+S.view;if(k===eyesWas)return;eyesWas=k;
-  $('eyes').hidden=!on;$('eyes').textContent=t;$('eyes').className=warn?'warn':'';$('bullcam').hidden=!on;$('bullcam').textContent=t;
+  $('eyes').hidden=!on;$('eyes').textContent=t;$('eyes').className=warn?'warn':'';$('bullcam').hidden=!on;$('bullcam').textContent=$('camst').textContent=t;
 }
 function zoom(){const z=+$('zoom').value;$('zv').textContent=z.toFixed(1).replace('.',',')+'x';S.zoom=z;stream?.getVideoTracks()[0].applyConstraints({advanced:[{zoom:z}]}).catch(()=>{})}
 function snap(el,w,h){const c=$('still'),k=Math.min(1,2000/Math.max(w,h));c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);setSize(c.width,c.height)}
@@ -642,7 +660,7 @@ function showHit(d){
   $('hit').textContent=d.n===0?'Ohi':d.n===25?(d.m===2?'Häränsilmä, 50':'Ulompi bull, 25'):`${['','','Tupla ','Tripla '][d.m]}${d.n}${d.m>1?', '+d.m*d.n:''}`;
 }
 $('auto').onclick=()=>{align();draw()};
-$('eyes').onclick=()=>{eyeMsg='';if(watch&&(watch.hand||waitClear)){watch.reset();waitClear=false}drawEyes()};
+$('eyes').onclick=()=>{eyeMsg='';if(watch&&(watch.hand||watch.lost||waitClear)){watch=null;S.cal=null;tried=0;waitClear=false}drawEyes()};
 $('tocam').onclick=()=>{err='';spot=null;if(stream)src='video';S.view='cam';draw();scrollTo(0,0)};
 $('camq').onclick=()=>{cal=false;if(src==='photo')src=null;S.view='home';draw();scrollTo(0,0)};
 $('con').onclick=startCam;$('coff').onclick=()=>{stopCam();draw()};$('zoom').oninput=zoom;

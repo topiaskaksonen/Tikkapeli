@@ -173,25 +173,27 @@ const Eye = (() => {
   }
   const mm = i => [(i % N + .5) * MM - HALF, (Math.floor(i / N) + .5) * MM - HALF];
   // Ohut teräskärki erottuu mustasta heikosti: seurataan runkoa jatkavaa viivaa, jolla kuva on muuttunut.
-  function needle(cur, ref, from, dir) {
+  function needle(cur, ref, from, dir, side) {
     const g = gains(cur, ref), diff = (x, y) => {
       const X = (x + HALF) / MM - .5, Y = (y + HALF) / MM - .5, u = Math.floor(X), v = Math.floor(Y); if (u < 1 || v < 1 || u > N - 3 || v > N - 3) return 0;
       const a = X - u, b = Y - v, D = i => (cur[3 * i] - g[0] * ref[3 * i]) * .33 + (cur[3 * i + 1] - g[1] * ref[3 * i + 1]) * .34 + (cur[3 * i + 2] - g[2] * ref[3 * i + 2]) * .33, i = v * N + u;
       return (1 - b) * ((1 - a) * D(i) + a * D(i + 1)) + b * ((1 - a) * D(i + N) + a * D(i + N + 1));
     };
-    let best = null;
-    for (let w = -3; w <= 3; w += .5) for (let k = -24; k <= 24; k += 4) {
+    const best = [null, null];// tumma viiva, kirkas viiva
+    for (let w = -side; w <= side; w += .5) for (let k = -24; k <= 24; k += 4) {
       const c = Math.cos(k * Math.PI / 180), s = Math.sin(k * Math.PI / 180), dx = dir[0] * c - dir[1] * s, dy = dir[0] * s + dir[1] * c, x = from[0] - dir[1] * w, y = from[1] + dir[0] * w, v = [];
       for (let t = 0; t <= 16; t += .5) v.push(diff(x + dx * t, y + dy * t));
-      let sum = 0, end = -1, sign = 0, miss = 0;
+      let sum = 0, end = -1, sign = 0, miss = 0, n = 1;
       for (let i = 1; i < v.length - 1; i++) {
-        const m = (v[i - 1] + v[i] + v[i + 1]) / 3, on = Math.abs(m) > 14 && (!sign || m * sign > 0);
-        if (on) { sum += Math.min(Math.abs(m), 90) - 8; end = i; miss = 0; if (!sign && i > 2) sign = Math.sign(m) } else if (++miss > 1) break;
+        const m = (v[i - 1] + v[i] + v[i + 1]) / 3, on = Math.abs(m) > Math.max(14, i > 3 ? .5 * sum / n : 0) && (!sign || m * sign > 0);
+        if (on) { sum += Math.min(Math.abs(m), 90) - 8; n++; end = i; miss = 0; if (!sign && i > 2) sign = Math.sign(m) } else if (++miss > 1) break;
       }
       sum -= Math.abs(k) * .4 + Math.abs(w) * 4;
-      if (end >= 3 && (!best || sum > best.sum)) best = { sum, len: end * .5, tip: [x + dx * end * .5, y + dy * end * .5] };
+      const q = sign < 0 ? 0 : 1; if (end >= 3 && (!best[q] || sum > best[q].sum)) best[q] = { sum, len: end * .5, tip: [x + dx * end * .5, y + dy * end * .5] };
     }
-    return best;
+    // Tikan varjo kulkee kärjen vieressä tummana: selvä kirkas viiva on silloin itse kärki.
+    const [dark, bright] = best;
+    return !dark || (bright && bright.len >= 3 && bright.sum > .4 * dark.sum) ? bright : dark;
   }
   // Uuden tikan kärki. Palauttaa null, jos muutosta ei ole, tai {ok:false}, jos kärkeä ei voi päätellä.
   function findDart(cur, ref) {
@@ -219,7 +221,8 @@ const Eye = (() => {
     let v = thin.length ? thin[0][1] : 0;
     if (thin.length > 5) { let n = 0, a = 0, b = 0, c = 0, e = 0; for (const [t, s, w] of thin) { n += w; a += w * t; b += w * s; c += w * t * t; e += w * t * s } const sl = (n * e - a * b) / (n * c - a * a); v = (b - sl * a) / n + sl * f.t0 }
     const t = f.t0 + .6, tip = [mx + ux * t - uy * v, my + uy * t + ux * v];
-    const nd = needle(cur, ref, tip, [-ux, -uy]); if (nd) { tip[0] = nd.tip[0]; tip[1] = nd.tip[1] }
+    let seen = 0; while (seen < f.bins.length && wide(f.bins[seen]) < 4.2) seen++;// kärki erottuu jo rungon edessä
+    const nd = needle(cur, ref, tip, [-ux, -uy], seen > 1 ? 1 : 3); if (nd) { tip[0] = nd.tip[0]; tip[1] = nd.tip[1] }
     const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4;
     return { ok, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
   }
@@ -237,6 +240,7 @@ const Eye = (() => {
         else if (++this.lost % 8 === 7) {// puhelin siirtyi: etsitään taulu uudelleen
           const b = findBoard(half(img, 960)), q = b && b.score > .7 ? track(this.T, b.pts, img) : null;
           if (q && q.fit > .6) { this.cal = q.cal; this.lost = 0 }
+          else if (b && b.score > .7 && this.lost > 14 && !this.darts) { this.cal = b.pts; this.reset(); return null }// kuvakulma vaihtui: aloitetaan alusta
         }
       }
       const c = warp(this.cal, img), p = this.prev; this.prev = c;
