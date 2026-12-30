@@ -312,6 +312,8 @@ const Eye = (() => {
       const lev = P0.slice(24, 52).sort((a, b) => a - b)[14]; if (lev < 20) return null;
       let k = P0.findIndex((q, i) => i + 3 < P0.length && [0, 1, 2, 3].every(z => P0[i + z] > lev / 2)); if (k < 0) return null;
       edge = -5 + .5 * k - (k ? .5 * (P0[k] - lev / 2) / Math.max(1, P0[k] - P0[k - 1]) : 0);
+      // Runko voi jatkua kentälle, josta se erottuu heikommin.
+      let e = k; while (e > 0 && P0[e - 1] > 42) e--; if (k - e >= 4) edge = -5 + .5 * e;
       const mid = [];// reunojen puoliväli rungon matkalla
       for (let t = edge + 2.5; t <= edge + 16; t += .5) {
         const c = [0, .5, -.5, 1, -1].find(w => at(t, w) > lev * .4); if (c === undefined) continue;
@@ -355,7 +357,10 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
     };
     let f = profile(); const wide = b => b.n ? b.hi - b.lo + MM : 0, mean = a => a.reduce((x, b) => x + wide(b), 0) / a.length;
     const k = Math.max(1, Math.round(f.bins.length * .35)), A = mean(f.bins.slice(0, k)), Z = mean(f.bins.slice(-k));
-    if (Z < A) { ux = -ux; uy = -uy; f = profile() }// kapea pää = kärki, alkupäässä
+    // Kuvan reunaan katkeava pää on aina sulan puoli. Muuten kapea pää = kärki, alkupäässä.
+    const cut = (t, s) => { for (let q = 0; q <= 7; q += .8) for (let w = -4; w <= 4; w += .8) { const x = Math.floor((mx + ux * (t + s * q) - uy * w + HALF) / MM), y = Math.floor((my + uy * (t + s * q) + ux * w + HALF) / MM); if (x < 3 || y < 3 || x > N - 4 || y > N - 4 || !cur[3 * (y * N + x)]) return true } return false };
+    const c0 = cut(f.t0, -1), c1 = cut(f.t1, 1);
+    if (c0 !== c1 ? c0 : Z < A) { ux = -ux; uy = -uy; f = profile() }
     const W = Math.max(...f.bins.map(wide)), ratio = Math.min(A, Z) / Math.max(A, Z);
     // Suora sovitetaan kapeaan osaan (kärki ja runko), jotta sulka ei vedä sitä vinoon.
     const thin = []; for (let i = 0; i < f.bins.length; i++) { const b = f.bins[i]; if (b.n && wide(b) > Math.max(12, W * .6)) break; if (b.n) thin.push([f.t0 + 2 * i + 1, b.s / b.n, b.n]) }
@@ -372,8 +377,8 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
       // Kapea pää on teräskärki (thin = sen pituus). Muuten kärjen pitää erottua rungon edessä ohuena viivana.
       if (thin > 3.5) shown = Math.max(0, shown) + thin;
       else if (shown < 1.5 || nose.steel(tip) < 45) {
-        // Teräskärkeä ei näy: runko on taulussa kiinni ja osumakohta sen pään keskellä, ei etureunassa.
-        shown = 0; const q = !light && steel > 3 ? steel : -Math.max(0, SUNK - Math.max(0, thin - 1)); guess = q > 0; tip[0] = edge[0] + dir[0] * q; tip[1] = edge[1] + dir[1] * q;
+        // Teräskärkeä ei näy: runko on taulussa kiinni ja osumakohta sen pään keskellä, ei etureunassa. Suippo pää = kärkeä pilkistää esiin.
+        shown = 0; const q = !light && steel > 3 ? steel : -Math.max(0, SUNK - 1.5 * thin); guess = q > 0; tip[0] = edge[0] + dir[0] * q; tip[1] = edge[1] + dir[1] * q;
       }
     }
     const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4, firm = f.len > 22 && !!nose;
@@ -413,7 +418,7 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
       if (this.darts) { const e = change(c, this.empty); let g = 0; for (const i of n.px) if (e[i] < 18) g++; if (g > n.px.length * .6) { this.hand = true; this.state = 'hand'; return null } }
       // Aiempi tikka kärjen edessä: paikka on arvio.
       let hidden = false, over = 0;// over = kuinka suuri osa tikasta osuu aiempien päälle
-      if (this.darts) { const e = change(this.ref, this.empty); for (const i of n.px) if (e[i] > 25) over += 1 / n.px.length; let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
+      if (this.darts) { const e = change(this.ref, this.empty); for (const i of n.px) if (e[i] > 25) over += 1 / n.px.length; const o = n.nose ? n.nose.edge : n.tip, v = n.nose ? n.nose.dir : n.dir; let k = 0; for (let t = 0; t <= 6; t++) for (let w = -6; w <= 6; w++) { const x = Math.floor((o[0] + v[0] * t - v[1] * w + HALF) / MM), y = Math.floor((o[1] + v[1] * t + v[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 12 }
       if (n.firm && over < .05) n.ok = true;// selvä runko riittää, vaikka sulka peittäisi muun
       if (n.ok && !hidden && !n.guess && n.shown !== null && (n.shown || n.nose.light)) { this.steel.push(Math.min(10, Math.max(0, n.shown))); if (this.steel.length > 15) this.steel.shift() }
       this.ref = c; this.darts++; this.state = 'ready';
