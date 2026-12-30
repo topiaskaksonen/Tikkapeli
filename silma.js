@@ -297,9 +297,10 @@ const Eye = (() => {
     const t = (i + (v[i] - mid / 2) / Math.max(1, v[i] - v[i + 1])) * .5;
     return [best.x + best.dx * t, best.y + best.dy * t];
   }
-  const STEEL = 8;// teräskärjen näkyvä pituus taulun pinnalla, mm
+  const STEEL = 2;// teräskärkeä näkyvissä, mm: oletus, kunnes tikoista on opittu parempi (pehmeässä taulussa kärki uppoaa syvälle)
+  const LIGHT = 150;// vaaleaa tai värillistä taulua vasten teräskärki erottuu
   // Uuden tikan kärki. Palauttaa null, jos muutosta ei ole, tai {ok:false}, jos kärkeä ei voi päätellä.
-  function findDart(cur, ref) {
+  function findDart(cur, ref, steel = STEEL) {
     const B = blobs(change(cur, ref)); if (!B.length) return null;
     const box = q => { let a = N, b = 0, c = N, d = 0; for (const i of q) { const x = i % N, y = i / N | 0; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y) } return [a, b, c, d] };
     // Musta varsi mustalla taululla jää näkymättä: sulka, runko ja kärki kootaan samaksi tikaksi.
@@ -327,19 +328,27 @@ const Eye = (() => {
     let seen = 0; while (seen < f.bins.length && wide(f.bins[seen]) < 4.2) seen++;// kärki erottuu jo rungon edessä
     const nd = needle(cur, ref, tip, [-ux, -uy], seen > 1 ? 1 : 3); if (nd) { tip[0] = nd.tip[0]; tip[1] = nd.tip[1] }
     [tip[0], tip[1]] = settle(cur, ref, tip, [-ux, -uy]);
-    // Etupää rungon levyinen: teräskärki ei erotu taulusta, joten paikka arvioidaan rungon suunnasta.
-    const front = f.bins.slice(0, 3), past = (tip[0] - mx) * -ux + (tip[1] - my) * -uy + f.t0;
-    const guess = front.length === 3 && mean(front) > 5.2 && past < 3.5;
-    if (guess) { const q = f.t0 - STEEL; tip[0] = mx + ux * q - uy * v; tip[1] = my + uy * q + ux * v }
+    // Rungon etupää: ensimmäinen kohta, jossa tikka on rungon levyinen. Sen eteen jää vain teräskärki.
+    const slim = Array.from({ length: 24 }, () => [1e9, -1e9]);
+    for (const p of pts) { const a = p[0] - mx, b = p[1] - my, q = slim[Math.floor(a * ux + b * uy - f.t0)]; if (q) { const z = b * ux - a * uy; q[0] = Math.min(q[0], z); q[1] = Math.max(q[1], z) } }
+    let head = 0; while (head < 22 && !(slim[head][1] - slim[head][0] > 4.4 && slim[head + 1][1] - slim[head + 1][0] > 4.4)) head++;
+    const past = (tip[0] - mx) * -ux + (tip[1] - my) * -uy + f.t0, shown = head + past;// näkyvän kärjen pituus
+    let guess = false;
+    if (shown < 3) {
+      // Kärkeä ei näy. Vaalealla se erottuisi, joten runko on taulussa kiinni; tummalla kärki voi jatkua näkymättömänä.
+      const g = gains(cur, ref), at = q => { const x = Math.floor((mx + ux * q - uy * v + HALF) / MM), y = Math.floor((my + uy * q + ux * v + HALF) / MM); if (x < 1 || y < 1 || x > N - 2 || y > N - 2) return 0; let z = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const i = 3 * ((y + a) * N + x + b); z += Math.max(.3 * ref[i] + .6 * ref[i + 1] + .1 * ref[i + 2], 1.5 * (Math.max(ref[i], ref[i + 1], ref[i + 2]) - Math.min(ref[i], ref[i + 1], ref[i + 2]))) } return z / 9 };
+      const edge = f.t0 + head + .8; let t = 0; while (t < steel && at(edge - t - 1) < LIGHT) t += .5;
+      guess = t > 1; const q = edge - t; tip[0] = mx + ux * q - uy * v; tip[1] = my + uy * q + ux * v;
+    }
     const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4;
-    return { ok, guess, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
+    return { ok, guess, shown, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
   }
 
   // Seuraa kuvavirtaa. feed(kuva) palauttaa tapahtuman tai null: {type:'dart', ok, tip}, {type:'clear'}.
   const HAND = 13000;
   class Watcher {
     constructor(cal) { this.cal = cal; this.reset() }
-    reset() { this.empty = this.ref = this.prev = this.T = null; this.still = this.lost = this.darts = 0; this.hand = false; this.state = 'init' }
+    reset() { this.empty = this.ref = this.prev = this.T = null; this.still = this.lost = this.darts = 0; this.hand = false; this.state = 'init'; this.steel = this.steel || [] }
     setEmpty(c) { this.empty = this.ref = c; this.T = template(c) }
     feed(img) {
       if (this.T) {
@@ -361,7 +370,7 @@ const Eye = (() => {
         // Palasiko taulu tyhjäksi?
         if (!findDart(c, this.empty)) { const had = this.darts; this.setEmpty(c); this.darts = 0; this.hand = false; this.state = 'ready'; return had ? { type: 'clear' } : null }
       }
-      const n = findDart(c, this.ref);
+      const n = findDart(c, this.ref, this.steel.length > 3 ? [...this.steel].sort((a, b) => a - b)[this.steel.length >> 1] : STEEL);
       if (!n) { this.ref = c; this.hand = false; this.state = 'ready'; return null }
       if (this.hand) return null;// osa tikoista haettu: odotetaan, että taulu on tyhjä
       // Poistettu tikka paljastaa tyhjän taulun; uusi tikka ei.
@@ -369,6 +378,7 @@ const Eye = (() => {
       // Aiempi tikka kärjen edessä: paikka on arvio.
       let hidden = false;
       if (this.darts) { const e = change(this.ref, this.empty); let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
+      if (n.ok && !hidden && !n.guess) { this.steel.push(Math.min(10, Math.max(0, n.shown))); if (this.steel.length > 15) this.steel.shift() }
       this.ref = c; this.darts++; this.state = 'ready';
       return { type: 'dart', ok: n.ok, hidden, guess: n.guess, dir: n.dir, tip: n.tip, info: n };
     }
