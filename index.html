@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 8</p>
+<p id="ver">Versio 9</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -605,9 +605,9 @@ function seen(e){
   if(waitClear)return;
   if(S.view==='play'&&replay(S.game).win===null){
     if(!e.ok){eyeMsg='Tikka osui, mutta kärki ei näy. Valitse kohta käsin.';if(S.snd)try{audio();tone(300,0,.2,'sine',.25,200)}catch(x){}return}
-    // Kärki ei erottunut taulusta: varoitetaan vain, jos muutama milli muuttaisi pisteitä.
-    const near=e.guess&&[-3,3].some(k=>label(scoreAt([e.tip[0]+k*e.dir[0],e.tip[1]+k*e.dir[1]]))!==label(d));
-    eyeMsg=e.hidden?`${label(d)} on arvio, sillä kärki jäi toisen tikan taakse. Tarkista.`:near?`${label(d)} on arvio, sillä kärki erottui huonosti. Tarkista.`:'';
+    // Osuma aivan langan vieressä: varoitetaan, jos muutama milli muuttaisi pisteitä.
+    const [a,b]=e.dir,k=e.guess?3:1.5,near=[[k*a,k*b],[-k*a,-k*b],[-k*b,k*a],[k*b,-k*a]].some(q=>label(scoreAt([e.tip[0]+q[0],e.tip[1]+q[1]]))!==label(d));
+    eyeMsg=e.hidden?`${label(d)} on arvio, sillä kärki jäi toisen tikan taakse. Tarkista.`:near?`${label(d)} osui aivan langan viereen. Tarkista.`:'';
     addThrow(d);
   }
   if(S.view==='bull'&&dist.length<S.sel.length){
