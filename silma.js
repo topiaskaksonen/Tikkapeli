@@ -376,8 +376,8 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
         shown = 0; const q = !light && steel > 3 ? steel : -Math.max(0, SUNK - Math.max(0, thin - 1)); guess = q > 0; tip[0] = edge[0] + dir[0] * q; tip[1] = edge[1] + dir[1] * q;
       }
     }
-    const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4;
-    return { ok, guess, shown, nose, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
+    const ok = f.len > 22 && f.len > 1.25 * W && ratio < .72 && thin.length >= 4, firm = f.len > 22 && !!nose;
+    return { ok, firm, guess, shown, nose, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
   }
 
   // Seuraa kuvavirtaa. feed(kuva) palauttaa tapahtuman tai null: {type:'dart', ok, tip}, {type:'clear'}.
@@ -412,11 +412,12 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
       // Poistettu tikka paljastaa tyhjän taulun; uusi tikka ei.
       if (this.darts) { const e = change(c, this.empty); let g = 0; for (const i of n.px) if (e[i] < 18) g++; if (g > n.px.length * .6) { this.hand = true; this.state = 'hand'; return null } }
       // Aiempi tikka kärjen edessä: paikka on arvio.
-      let hidden = false;
-      if (this.darts) { const e = change(this.ref, this.empty); let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
+      let hidden = false, over = 0;// over = kuinka suuri osa tikasta osuu aiempien päälle
+      if (this.darts) { const e = change(this.ref, this.empty); for (const i of n.px) if (e[i] > 25) over += 1 / n.px.length; let k = 0; for (let t = -2; t <= 8; t++) for (let w = -2; w <= 2; w++) { const x = Math.floor((n.tip[0] + n.dir[0] * t - n.dir[1] * w + HALF) / MM), y = Math.floor((n.tip[1] + n.dir[1] * t + n.dir[0] * w + HALF) / MM); if (x > 0 && y > 0 && x < N && y < N && e[y * N + x] > 25) k++ } hidden = k > 10 }
+      if (n.firm && over < .05) n.ok = true;// selvä runko riittää, vaikka sulka peittäisi muun
       if (n.ok && !hidden && !n.guess && n.shown !== null && (n.shown || n.nose.light)) { this.steel.push(Math.min(10, Math.max(0, n.shown))); if (this.steel.length > 15) this.steel.shift() }
       this.ref = c; this.darts++; this.state = 'ready';
-      return { type: 'dart', ok: n.ok, hidden, guess: n.guess, dir: n.dir, tip: n.tip, info: n };
+      return { type: 'dart', ok: n.ok, hidden, guess: n.guess, dir: n.dir, tip: n.tip, over, info: n };
     }
   }
   return { ANG, REF, RINGS, pol, homography, findBoard, findDart, half, warp, template, track, moved, change, Watcher };
