@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 15</p>
+<p id="ver">Versio 16</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -312,9 +312,11 @@ function crowd(len,vol){
 const tune=(a,step,len)=>a.forEach((f,i)=>tone(f,.08+i*step,len));
 function sound(x,r){
   if(!S.snd)return;
+  const c=call(S.game,r);if(c)say(c);
+  ready().then(ok=>{if(ok)effects(x,r)});
+}
+function effects(x,r){
   try{
-    ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume();
-    const c=call(S.game,r);if(c)say(c);
     if(x.n)thud();else tone(300,0,.14,'sine',.2,180);
     const l=r.d.length?null:r.last;
     if(r.win!==null)crowd(3,.2);else if(l&&!l.bust&&l.p>=100)crowd([0,1.4,2.2,3.5][level(l.p)],[0,.1,.16,.25][level(l.p)]);
@@ -358,6 +360,14 @@ function readPack(j){
 const store=(mode,fn)=>(dbp=dbp||new Promise((ok,no)=>{const q=indexedDB.open('tikkapeli',1);q.onupgradeneeded=()=>q.result.createObjectStore('clips');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}))
   .then(d=>new Promise((ok,no)=>{const x=d.transaction('clips',mode),q=fn(x.objectStore('clips'));x.oncomplete=()=>ok(q?.result);x.onerror=x.onabort=()=>no(x.error)}));
 const audio=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume();return ac};
+// iPhone voi katkaista äänen esim. kameran käynnistyessä tai puhelun tullessa. Herätetään se, ja jos se ei auta, luodaan uusi.
+let waking=null;
+const alive=async()=>{if(ac.state!=='running')await Promise.race([ac.resume().catch(()=>{}),wait(300)]);if(ac.state!=='running')return false;const t=ac.currentTime;await wait(60);if(ac.currentTime===t)await wait(150);return ac.currentTime!==t};
+const ready=()=>waking=waking||(async()=>{
+  try{audio();if(await alive())return true;const old=ac;ac=null;old.close().catch(()=>{});audio();return await alive()}catch(e){return false}finally{waking=null}
+})();
+// Ääni kuuluu myös, kun puhelimen äänetön tila on päällä.
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};session('playback');
 const decoded={};
 // Purkaa äänityksen, leikkaa hiljaisuuden alusta ja lopusta ja tasaa voimakkuuden.
 async function decode(k){
@@ -371,17 +381,37 @@ async function decode(k){
 let run=0,node=null;
 const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 async function playClip(k){
+  if(!await ready())throw 0;
   const c=await decode(k),me=run,s=ac.createBufferSource(),g=ac.createGain();
   s.buffer=c.b;g.gain.value=c.gain;s.connect(g).connect(ac.destination);node=s;
   await Promise.race([new Promise(ok=>{s.onended=ok;s.start(0,c.from,c.len)}),wait(c.len*1000+500)]);
   if(me===run)node=null;
 }
-const speak=(x,e)=>{
-  if(!synth||(!voice&&synth.getVoices().length))return Promise.resolve();
-  const u=new SpeechSynthesisUtterance(x);u.lang='fi-FI';if(voice)u.voice=voice;
-  u.rate=[1.1,1.1,1.05,1][e];u.pitch=[1,1.03,1.06,1.08][e];
-  return Promise.race([new Promise(ok=>{u.onend=u.onerror=ok;synth.speak(u)}),wait(x.length*130+2500)]);
-};
+let talk=null,mute=false,primed=false;// talk pidetään tallessa: selain voi muuten katkaista puheen
+const setMute=v=>{if(mute!==v){mute=v;drawSnd()}};
+// Palauttaa true, jos puhe alkoi tai se keskeytettiin tarkoituksella.
+function utter(x,e){
+  return new Promise(ok=>{
+    const u=talk=new SpeechSynthesisUtterance(x);u.lang='fi-FI';if(voice)u.voice=voice;
+    u.rate=[1.1,1.1,1.05,1][e];u.pitch=[1,1.03,1.06,1.08][e];
+    let on=false;u.onstart=()=>{on=true;setMute(false)};u.onend=()=>ok(true);
+    u.onerror=q=>ok(on||/interrupted|canceled/.test(q.error));
+    synth.resume();synth.speak(u);
+    setTimeout(()=>{if(!on)ok(false)},1500);setTimeout(()=>ok(true),x.length*130+2500);
+  });
+}
+async function speak(x,e){
+  if(!synth||(!voice&&synth.getVoices().length))return;
+  const me=run;if(await utter(x,e)||me!==run)return;
+  synth.cancel();await wait(150);if(me!==run)return;// puhe ei alkanut: yritetään kerran uudelleen
+  if(!await utter(x,e)&&me===run){synth.cancel();setMute(true)}
+}
+function drawSnd(){$('snd').textContent=mute&&S.snd?'Palauta ääni':S.snd?'Ääni päällä':'Ääni pois';$('snd').setAttribute('aria-pressed',S.snd)}
+// Jokainen napautus antaa iPhonelle luvan ääneen; puhe avataan ensimmäisellä.
+document.addEventListener('click',()=>{
+  if(!S.snd||taking)return;ready();
+  if(!primed&&synth){primed=true;if(!synth.speaking&&!synth.pending){const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='fi-FI';synth.speak(u)}}
+});
 const hush=()=>{run++;synth?.cancel();try{node?.stop()}catch(e){}node=null};
 // Osat: [lause, innostus 0-3, äänityksen tunnus]. Äänitys soi, jos sellainen on; muuten puhuu laitteen ääni.
 async function say(list){
@@ -390,13 +420,13 @@ async function say(list){
   const busy=node||synth?.speaking||synth?.pending;if(busy)hush();
   const me=++run,parts=[];
   for(const[x,e,k]of list){
-    if(k&&clips[k])parts.push({k});
+    if(k&&clips[k])parts.push({k,t:x,e});
     else if(x){const p=parts.at(-1);if(p&&p.x&&p.e===e)p.x+=' '+x;else parts.push({x,e})}
   }
   const pause=[0,250,450,800][list[0][1]]||(busy?60:0);if(pause)await wait(pause);
   for(const p of parts){
     if(me!==run)return;
-    try{p.k?await playClip(p.k):await speak(p.x,p.e)}catch(e){}
+    try{if(p.k)await playClip(p.k);else await speak(p.x,p.e)}catch(e){if(p.k&&p.t&&me===run)await speak(p.t,p.e)}
   }
 }
 const LINES=[['n180','Satakahdeksankymmentä!','Kun vuoro on 180'],['p140','Mahtavaa! Nyt lähti!','Vuoro 140–179, tuloksen jälkeen'],['p100','Hieno vuoro!','Vuoro 100–139, tuloksen jälkeen'],['out','Mikä lopetus!','Lopetus 100 pisteestä tai yli'],['bust','Yli meni!','Kun heitto menee yli'],['start','Peli alkaa!','Ottelun alussa'],['leg','Legi!','Kun legi voitetaan'],['set','Setti!','Kun setti voitetaan'],['win','Peli ohi, voittaja on selvillä!','Kun ottelu voitetaan']];
@@ -413,17 +443,17 @@ async function take(k){
   let st;
   try{
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw{name:'none'};
-    st=await navigator.mediaDevices.getUserMedia({audio:true});
+    session('play-and-record');st=await navigator.mediaDevices.getUserMedia({audio:true});
   }catch(e){
-    rmsg=e.name==='NotAllowedError'?'Mikrofoniin ei saatu lupaa. Jos annoit luvan juuri äsken, paina Äänitä uudelleen. Claude-sovelluksessa äänitys ei toimi: avaa sivu Safarissa.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt tästä laitteesta.':'Äänitys ei toimi tässä selaimessa. Avaa sivu Safarissa.';
+    session('playback');rmsg=e.name==='NotAllowedError'?'Mikrofoniin ei saatu lupaa. Jos annoit luvan juuri äsken, paina Äänitä uudelleen. Claude-sovelluksessa äänitys ei toimi: avaa sivu Safarissa.':e.name==='NotFoundError'?'Mikrofonia ei löytynyt tästä laitteesta.':'Äänitys ei toimi tässä selaimessa. Avaa sivu Safarissa.';
     return draw();
   }
-  if(S.view!=='rec'){st.getTracks().forEach(x=>x.stop());return}
+  if(S.view!=='rec'){st.getTracks().forEach(x=>x.stop());session('playback');return}
   const got=[];mic=new MediaRecorder(st);taking=k;
   const limit=setTimeout(()=>mic.state==='recording'&&mic.stop(),10000);
   mic.ondataavailable=e=>got.push(e.data);
   mic.onstop=async()=>{
-    clearTimeout(limit);st.getTracks().forEach(x=>x.stop());taking=null;
+    clearTimeout(limit);st.getTracks().forEach(x=>x.stop());session('playback');taking=null;
     const was=clips[k];
     try{
       const buf=await new Blob(got,{type:mic.mimeType}).arrayBuffer();
@@ -524,7 +554,7 @@ function draw(){
     $('note').innerHTML=!txt&&fix===null?'':`<span>${fix===null?esc(txt):'Valitse oikea kohta'}</span><span class="was">${won||!l?'':l.d.map((x,i)=>chip(x,l.at+i)).join('')}</span>`;
     $('end').hidden=!won;layout();
     for(const b of document.querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',+b.dataset.m===S.m);
-    $('snd').textContent=S.snd?'Ääni päällä':'Ääni pois';$('snd').setAttribute('aria-pressed',S.snd);
+    drawSnd();
     $('k25').disabled=S.m===3;$('undo').disabled=$('undo3').disabled=!g.throws.length;drawEyes();
   }
   save();
@@ -828,7 +858,7 @@ $('undo2').onclick=$('undo3').onclick=undo;
 $('res').onclick=hideRes;
 $('bypad').onclick=()=>{padOpen=!padOpen;draw()};
 $('over').onclick=()=>{hush();S.view='home';draw();scrollTo(0,0)};
-$('snd').onclick=()=>{S.snd=!S.snd;draw();if(S.snd)say('Äänet päällä');else hush()};
+$('snd').onclick=()=>{if(mute&&S.snd){hush();setMute(false);return say('Äänet päällä')}S.snd=!S.snd;draw();if(S.snd)say('Äänet päällä');else hush()};
 $('again').onclick=()=>{eyeMsg='';hideRes();waitClear=!!watch&&watch.darts>0;const g=S.game;S.game={...g,id:Date.now(),first:((g.first||0)+1)%g.names.length,throws:[]};S.m=1;draw();say([['',0,'start'],[S.game.names[S.game.first]+' aloittaa.',0]])};
 
 const start=d=>{
