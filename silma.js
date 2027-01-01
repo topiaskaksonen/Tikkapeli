@@ -395,13 +395,28 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
     return { ok, firm, guess, shown, nose, back: tailEnd, tip, area, px, len: f.len, wide: W, ratio, dir: [-ux, -uy], needle: nd ? nd.len : 0 };
   }
 
+  // Onko tunnistettu tikka yhä paikallaan: muistuttavatko sen pisteet enemmän tikkaa vai tyhjää taulua.
+  function stays(m, c, empty) {
+    const a = gains(c, m.img), b = gains(c, empty); let n = 0;
+    for (const i of m.px) { let d = 0, e = 0; for (let k = 3 * i; k < 3 * i + 3; k++) { d += Math.abs(c[k] - a[k % 3] * m.img[k]); e += Math.abs(c[k] - b[k % 3] * empty[k]) } if (d < e) n++ }
+    return n > m.px.length * .35;
+  }
+
   // Seuraa kuvavirtaa. feed(kuva) palauttaa tapahtuman tai null: {type:'dart', ok, tip}, {type:'clear'}.
   const HAND = 13000, GONE = 6;
   class Watcher {
     constructor(cal) { this.cal = cal; this.reset() }
-    reset() { this.empty = this.ref = this.prev = this.T = null; this.still = this.lost = this.darts = 0; this.hand = false; this.state = 'init'; this.steel = this.steel || []; this.aims = [] }
-    setEmpty(c) { this.empty = this.ref = c; this.T = template(c) }
-    feed(img) {
+    reset() { this.empty = this.ref = this.prev = this.T = null; this.still = this.lost = this.darts = 0; this.hand = false; this.marks = []; this.goneAt = 0; this.state = 'init'; this.steel = this.steel || []; this.aims = [] }
+    setEmpty(c) { this.empty = this.ref = c; this.T = template(c); this.marks = []; this.goneAt = 0 }
+    // Onko taulu tyhjä? Reiät, varjot ja valon muutos eivät estä, kun tunnistetut tikat ovat poissa ja kuva pysyy paikallaan.
+    cleared(c, now) {
+      const n = findDart(c, this.empty); if (!n) return true;
+      if (this.marks.some(m => stays(m, c, this.empty))) { this.goneAt = 0; return false }
+      this.goneAt = this.goneAt || now; this.hand = true;
+      if ((n.ok || n.firm) && n.len > 45 && n.len < 200 && n.wide < 60 && n.area > 300 && n.area < 4000) return false;// taulussa on vielä jokin tikka
+      const left = moved(c, this.empty); return now - this.goneAt >= (left < 600 ? 400 : left < HAND ? 2500 : 6000);
+    }
+    feed(img, now = Date.now()) {
       if (this.T) {
         const r = track(this.T, this.cal, img); this.fit = r.fit;
         if (r.fit > .6) { this.cal = r.cal; this.lost = 0 }
@@ -409,18 +424,17 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
           const b = findBoard(half(img, 960)), q = b && b.score > .7 ? track(this.T, b.pts, img) : null;
           if (q && q.fit > .6) { this.cal = q.cal; this.lost = 0 }
           else if (b && b.score > .7 && this.lost > 14 && !this.darts) { this.cal = b.pts; this.reset(); return null }// kuvakulma vaihtui: aloitetaan alusta
+          else if (b && b.score > .7 && this.lost > 14) { const e = warp(b.pts, img); if (!this.marks.some(m => stays(m, e, this.empty))) { this.cal = b.pts; this.reset(); return { type: 'clear', had: true } } }// puhelin siirtyi tikkoja haettaessa
         }
       }
       const c = warp(this.cal, img), p = this.prev; this.prev = c;
       if (!p) return null;
-      if (moved(c, p) > 100) { this.still = 0; if (this.ref && moved(c, this.ref) > HAND) this.hand = true; if (this.ref) this.state = this.hand ? 'hand' : 'move'; return null }
-      if (++this.still < 2 || (this.still > 5 && this.still % 8)) return null;// paikallaan olevaa kuvaa ei tutkita turhaan
+      if (moved(c, p) > 100) { this.still = this.goneAt = 0; if (this.ref && moved(c, this.ref) > HAND) this.hand = true; if (this.ref) this.state = this.hand ? 'hand' : 'move'; return null }
+      if (++this.still < 2 || (this.still > 5 && this.still % (this.hand ? 3 : 8))) return null;// paikallaan olevaa kuvaa ei tutkita turhaan
       if (!this.ref) { this.setEmpty(c); this.state = 'ready'; return null }
+      // Palasiko taulu tyhjäksi?
+      if (!this.lost && (this.darts || this.hand) && this.cleared(c, now)) { const had = this.darts > 0; this.setEmpty(c); this.darts = 0; this.hand = false; this.state = 'ready'; return { type: 'clear', had } }
       if (this.lost || moved(c, this.ref) > HAND) { this.hand = true; this.state = 'hand'; return null }
-      if (this.darts || this.hand) {
-        // Palasiko taulu tyhjäksi?
-        if (!findDart(c, this.empty)) { const had = this.darts; this.setEmpty(c); this.darts = 0; this.hand = false; this.state = 'ready'; return had ? { type: 'clear' } : null }
-      }
       let aim = null; if (this.aims.length) { const x = this.aims.reduce((q, a) => q + a[0], 0), y = this.aims.reduce((q, a) => q + a[1], 0), l = Math.hypot(x, y); if (l > .6 * this.aims.length) aim = [x / l, y / l] }
       const n = findDart(c, this.ref, this.steel.length > 3 ? [...this.steel].sort((a, b) => a - b)[this.steel.length >> 1] : STEEL, aim);
       if (!n) { this.ref = c; this.hand = false; this.state = 'ready'; return null }
@@ -441,6 +455,7 @@ steel: p => { const v = []; for (let k = 1; k <= 8; k++) { const t = k / 9, x = 
       }
       if (n.ok && !hidden && n.nose) { this.aims.push(n.dir); if (this.aims.length > 9) this.aims.shift() }
       if (n.ok && !hidden && !n.guess && n.shown !== null && (n.shown || n.nose.light)) { this.steel.push(Math.min(10, Math.max(0, n.shown))); if (this.steel.length > 15) this.steel.shift() }
+      { const e = change(c, this.empty), q = n.px.filter(i => e[i] > 25); this.marks.push({ img: c, px: q.length > 60 ? q : n.px }) }
       this.ref = c; this.darts++; this.state = 'ready';
       return { type: 'dart', ok: n.ok, hidden, guess: n.guess, dir: n.dir, tip: n.tip, over, info: n };
     }

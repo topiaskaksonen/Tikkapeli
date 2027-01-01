@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 14</p>
+<p id="ver">Versio 15</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -624,6 +624,7 @@ async function loop(){
           const e=watch.feed(grab(v,v.videoWidth,v.videoHeight));
           if(watch.cal!==S.cal){S.cal=watch.cal;if(S.view==='cam')drawGrid()}
           if(e)seen(e);
+          if(waitClear&&watch.state==='ready'&&!watch.darts&&!watch.hand)waitClear=false;// taulu on jo tyhjä
         }
       }catch(x){console.error(x);oops='Virhe: '+(x?.message||x)}
     }
@@ -640,7 +641,7 @@ function seen(e){
     return;
   }
   if(e.type==='clear'){
-    waitClear=false;eyeMsg='';
+    waitClear=false;if(!e.had)return;eyeMsg='';
     if(S.view==='play'){const r=replay(S.game);if(r.win===null&&r.d.length)eyeMsg=`Vuorosta puuttuu ${3-r.d.length===1?'yksi tikka':'kaksi tikkaa'}. Valitse kohta käsin tai paina Ohi.`}
     return;
   }
@@ -672,9 +673,9 @@ function drawEyes(){
     else if(!S.cal){t='Etsin taulua. Koko taulun pitää näkyä, 20 ylhäällä.';warn=true}
     else if(eyeMsg&&S.view!=='cam'){t=eyeMsg;warn=true}
     else if(!w||w.state==='init')t='Kamera valmistelee. Pidä taulu tyhjänä.';
-    else if(waitClear&&S.view!=='cam')t='Hae tikat taulusta.';
+    else if(waitClear&&S.view!=='cam')t='Hae tikat. Peli jatkuu itsestään.';
     else if(w.lost>6)t='Puhelin liikkui. Etsin taulua uudelleen.';
-    else if(w.hand)t='Odotetaan, että taulu on tyhjä. Napauta, jos se on jo.';
+    else if(w.hand)t='Odotetaan, että taulu on tyhjä.';
     else t=S.view==='bull'?(S.sel[dist.length]!=null?`Kamera valmis. Heittovuoro: ${S.players.find(p=>p.id===S.sel[dist.length]).name}`:''):'Kamera valmis. Heitä.';
   }
   const at=on&&{play:$('eyes'),bull:$('bullcam'),home:$('tocam')}[S.view],ev=$('eye');
