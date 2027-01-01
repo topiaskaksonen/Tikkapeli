@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="tostats">Tilastot</button>
 <button id="torec">Oma ääni selostajaksi</button>
 <button id="tocam"></button>
-<p id="ver">Versio 13</p>
+<p id="ver">Versio 14</p>
 </main></div>
 
 <div id="bull" hidden>
@@ -121,14 +121,14 @@ button:disabled{opacity:.4;cursor:default}
 #res .who{font-size:21px;font-weight:600;overflow-wrap:anywhere}
 #res .num{font-size:88px;line-height:.86}
 #res .hits{display:flex;gap:8px;margin-top:6px}
-#res .hits b{min-width:64px;padding:2px 10px;border-radius:6px;background:#141413;color:var(--cream);font-size:20px;font-weight:600}
+#play #res .hits button{min-width:70px;min-height:0;height:38px;padding:0 10px;border:0;border-radius:6px;background:#141413;color:var(--cream);font-size:20px}
 #res p{margin:2px 0 0;font-weight:600}
 #res.top100{background:var(--green);color:#fff}#res.over{background:var(--up);color:var(--ink)}
 #res .chk{display:none}
 #res.full{position:fixed;inset:0;z-index:5;gap:2vh;padding:24px 16px}
 #res.full .who{font-size:38px;line-height:1.1}
 #res.full .num{font-size:min(68vw,42vh)}#res.full.over .num{font-size:min(30vw,20vh)}
-#res.full .hits b{min-width:90px;font-size:38px;padding:6px 10px}
+#play #res.full .hits button{min-width:96px;height:72px;font-size:38px}
 #res.full p{font-size:32px;line-height:1.15}
 #res.full .chk{display:block;font-size:19px;font-weight:500;line-height:1.3}
 /* Kamera laskee: pisteet luetaan heittoviivalta */
@@ -143,7 +143,7 @@ button:disabled{opacity:.4;cursor:default}
 </style>
 <main>
 <div class="row top"><h2 id="ptitle">301</h2><div class="row"><button id="snd"></button><button id="quit">Valikko</button></div></div>
-<div id="face"><section id="now" aria-live="polite"></section><div id="res" aria-hidden="true" hidden></div></div>
+<div id="face"><section id="now" aria-live="polite"></section><div id="res" hidden></div></div>
 <div id="others"></div>
 <button id="eyes" hidden></button>
 <p id="note" role="status"></p>
@@ -477,7 +477,7 @@ const hideRes=()=>{clearTimeout(resT);$('res').hidden=true};
 function showRes(r){
   const g=S.game,l=r.last,full=!!stream,left=l.leg?0:r.s[l.t],next=g.names.length>1?`Seuraavaksi ${g.names[r.t]}`:'';
   $('res').className=(full?'full':'')+(l.bust?' over':l.leg||l.p>=100?' top100':'');
-  $('res').innerHTML=`<div class="who">${esc(g.names[l.t])}</div><div class="num">${l.bust?'Yli meni':l.p}</div><div class="hits">${l.d.map(x=>`<b>${label(x)}</b>`).join('')}</div><p>${l.leg?(l.set&&(g.sets||1)>1?'Voitti setin':'Voitti legin'):'Jäljellä '+left}</p>${full&&next?`<p class="chk">${esc(next)}</p>`:''}${full&&eyeMsg?`<p class="chk">${esc(eyeMsg)}</p>`:''}`;
+  $('res').innerHTML=`<div class="who">${esc(g.names[l.t])}</div><div class="num">${l.bust?'Yli meni':l.p}</div><div class="hits">${l.d.map((x,i)=>chip(x,l.at+i)).join('')}</div><p>${l.leg?(l.set&&(g.sets||1)>1?'Voitti setin':'Voitti legin'):'Jäljellä '+left}</p>${full&&next?`<p class="chk">${esc(next)}</p>`:''}${full?`<p class="chk">${esc(eyeMsg||'Väärin? Napauta tikkaa.')}</p>`:''}`;
   clearTimeout(resT);$('res').hidden=false;resT=setTimeout(hideRes,full?5000:2500);
 }
 // Näppäimistö väistyy, kun kamera laskee. Se palaa, kun tikka korjataan, kamera pyytää apua tai pelaaja avaa sen.
